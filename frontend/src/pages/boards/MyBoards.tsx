@@ -250,11 +250,13 @@ function FolderRow({
   return (
     <li>
       <Link to={folderLink(folder.id)}>
-        <span className={styles.boardName}>
-          <span className={list.folderIcon} aria-hidden="true" />
-          {folder.name}
+        <span className={list.folderTile} aria-hidden="true">
+          <span className={list.folderIcon} />
         </span>
-        <span className={controls.muted}>папка</span>
+        <span className={styles.boardText}>
+          <span className={styles.boardName}>{folder.name}</span>
+          <span className={controls.muted}>папка</span>
+        </span>
       </Link>
       <button
         type="button"

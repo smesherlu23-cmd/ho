@@ -132,3 +132,56 @@ test('a board is deleted only after confirming in a dialog', async ({ browser })
   await expect(alice.getByRole('link', { name: new RegExp(name) })).toBeHidden();
   expect((await alice.request.get(`/api/boards/${board}`)).status()).toBe(404);
 });
+
+test('a board gets a symbol or a photo as its icon, in the list and in the browser tab', async ({
+  browser,
+}) => {
+  const alice = await openAs(browser, 'alice');
+  const name = `Значок ${Date.now()}`;
+  const board = await newBoard(alice, name);
+  await openBoard(alice, board);
+  const icon = async () => {
+    const response = await alice.request.get(`/api/boards/${board}`);
+    return ((await response.json()) as { icon: unknown }).icon;
+  };
+  const favicon = alice.locator('link[rel="icon"]');
+  // Без значка во вкладке — первая буква названия.
+  await expect(favicon).toHaveAttribute('href', /^data:image\/svg\+xml,/);
+
+  await alice.getByRole('button', { name: 'Значок доски' }).click();
+  const picker = alice.getByRole('dialog', { name: 'Значок доски' });
+  await picker.getByRole('button', { name: 'Зелёный' }).click();
+  await picker.getByRole('button', { name: 'Сервер' }).click();
+  await expect(picker.getByRole('button', { name: 'Сервер' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(await icon()).toEqual({ kind: 'symbol', symbol: 'server', color: 'green' });
+  await expect(favicon).toHaveAttribute('href', /%232b8a3e/);
+
+  // Фото браузер обрезает до квадрата и уменьшает перед загрузкой.
+  const photo = await alice.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Нет холста');
+    context.fillStyle = '#1971c2';
+    context.fillRect(0, 0, 640, 360);
+    return canvas.toDataURL('image/jpeg').split(',')[1] ?? '';
+  });
+  await picker.getByLabel('Фото для значка').setInputFiles({
+    name: 'команда.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from(photo, 'base64'),
+  });
+  await expect.poll(icon).toMatchObject({ kind: 'photo' });
+  const { file_id: fileId } = (await icon()) as { file_id: string };
+  const file = await alice.request.get(`/api/boards/${board}/files/${fileId}`);
+  expect(file.headers()['content-type']).toBe('image/png');
+  await expect(favicon).toHaveAttribute('href', /^blob:/);
+
+  await alice.goto('/');
+  const row = alice.getByRole('link', { name: new RegExp(name) });
+  await expect(row.locator('img')).toHaveAttribute('src', `/api/boards/${board}/files/${fileId}`);
+});

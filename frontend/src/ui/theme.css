@@ -40,10 +40,9 @@
   --shape-stroke: var(--gray-700);
   --shape-fill: var(--gray-0);
   --sticky-fill: #fbe9a0;
-  /* Знак приложения: тёмная плитка в светлой теме, светлая — в тёмной. */
-  --logo-bg: var(--gray-800);
-  --logo-ink: var(--gray-50);
-  --logo-accent: var(--gray-400);
+  /* Значок доски без символа и фото: плитка с первой буквой названия. */
+  --icon-empty-bg: var(--gray-200);
+  --icon-empty-ink: var(--gray-600);
   --danger: #b42318;
   --warning: #b5562d;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06);
@@ -68,9 +67,8 @@
   --shape-stroke: var(--gray-200);
   --shape-fill: var(--gray-800);
   --sticky-fill: #5b5131;
-  --logo-bg: var(--gray-100);
-  --logo-ink: var(--gray-900);
-  --logo-accent: var(--gray-400);
+  --icon-empty-bg: var(--gray-700);
+  --icon-empty-ink: var(--gray-200);
   --danger: #f97066;
   --warning: #f0a35e;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.3);

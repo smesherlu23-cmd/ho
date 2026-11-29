@@ -15,6 +15,7 @@ const BOARD: BoardInfo = {
   folder_id: null,
   access: 'manage',
   is_template: false,
+  icon: null,
   created_at: '',
   updated_at: '',
 };

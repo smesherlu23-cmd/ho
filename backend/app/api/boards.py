@@ -1,14 +1,15 @@
-"""Доски: список, создание (в том числе из шаблона), переименование, перенос в папку,
+"""Доски: список, создание (в том числе из шаблона), переименование, значок, перенос в папку,
 содержимое целиком и удаление."""
 
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from pydantic import Base64Bytes, BaseModel, Field, model_validator
+from pydantic import Base64Bytes, BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.access import Access, visible_boards
@@ -33,7 +34,8 @@ from app.board_content import (
     save_copy,
 )
 from app.core.db import DbSession
-from app.models import Board, User
+from app.files import IMAGE_TYPES
+from app.models import Board, BoardFile, User
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +43,41 @@ router = APIRouter(prefix="/boards", tags=["boards"])
 
 
 BoardName = Annotated[str, Field(min_length=1, max_length=200)]
+
+# Имя символа или цвета значка: «database», «blue».
+IconName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
+
+# Значок показывается маленьким: большая картинка только замедлила бы списки досок,
+# где она грузится у каждого, кто их открыл. Браузер сам уменьшает фото перед загрузкой.
+MAX_ICON_BYTES = 512 * 1024
+
+
+class SymbolIcon(BaseModel):
+    """Символ из набора приложения на плитке цвета color. Набор символов и цвета знает
+    браузер, и незнакомый символ он показывает как доску без значка: так новые символы
+    не требуют изменений сервера, а сервер проверяет только вид имён."""
+
+    kind: Literal["symbol"]
+    symbol: IconName
+    color: IconName
+
+
+class PhotoIcon(BaseModel):
+    """Картинка из файлов доски. Её загружают как обычный файл, а затем делают значком."""
+
+    kind: Literal["photo"]
+    file_id: uuid.UUID
+
+
+BoardIcon = Annotated[SymbolIcon | PhotoIcon, Field(discriminator="kind")]
+
+
+def icon_of(board: Board) -> SymbolIcon | PhotoIcon | None:
+    if board.icon_file_id is not None:
+        return PhotoIcon(kind="photo", file_id=board.icon_file_id)
+    if board.icon_symbol is not None and board.icon_color is not None:
+        return SymbolIcon(kind="symbol", symbol=board.icon_symbol, color=board.icon_color)
+    return None
 
 
 class BoardOut(BaseModel):
@@ -51,6 +88,8 @@ class BoardOut(BaseModel):
     folder_id: uuid.UUID | None
     access: Access
     is_template: bool
+    # Без значка доска показывается первой буквой названия.
+    icon: BoardIcon | None
     created_at: datetime
     updated_at: datetime
 
@@ -64,6 +103,7 @@ def board_out(board: Board, user: User, access: Access) -> BoardOut:
         folder_id=board.folder_id if board.owner_id == user.id else None,
         access=access,
         is_template=board.is_template,
+        icon=icon_of(board),
         created_at=board.created_at,
         updated_at=board.updated_at,
     )
@@ -87,15 +127,17 @@ class BoardCreate(BaseModel):
 
 
 class BoardUpdate(BaseModel):
-    """Изменяются только переданные поля. folder_id: null переносит доску из папки в корень."""
+    """Изменяются только переданные поля. folder_id: null переносит доску из папки в корень,
+    icon: null убирает значок."""
 
     name: BoardName | None = None
     folder_id: uuid.UUID | None = None
+    icon: BoardIcon | None = None
 
     @model_validator(mode="after")
     def _has_changes(self) -> Self:
-        if self.name is None and "folder_id" not in self.model_fields_set:
-            raise ValueError("Нужно указать новое название или папку")
+        if self.name is None and not {"folder_id", "icon"} & self.model_fields_set:
+            raise ValueError("Нужно указать новое название, папку или значок")
         return self
 
 
@@ -138,6 +180,7 @@ async def create_board(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Шаблон не найден")
         # Шаблон могут править прямо сейчас: копия берёт и то, что ещё не записано.
         await rooms.flush(template.id)
+        board.copy_icon_from(template)
         await save_copy(db, files, board, template.id)
     else:
         if body.content is not None:
@@ -182,8 +225,30 @@ async def update_board(target: EditableBoard, body: BoardUpdate, db: DbSession) 
     if body.name is not None:
         board.name = body.name
         board.updated_at = datetime.now(UTC)
+    if "icon" in body.model_fields_set:
+        await _set_icon(db, board, body.icon)
+        board.updated_at = datetime.now(UTC)
     await db.commit()
     return board_out(board, user, target.access)
+
+
+async def _set_icon(db: AsyncSession, board: Board, icon: SymbolIcon | PhotoIcon | None) -> None:
+    board.icon_symbol = board.icon_color = board.icon_file_id = None
+    if isinstance(icon, SymbolIcon):
+        board.icon_symbol, board.icon_color = icon.symbol, icon.color
+    elif isinstance(icon, PhotoIcon):
+        file = await db.get(BoardFile, (board.id, icon.file_id))
+        if file is None or file.content_type not in IMAGE_TYPES:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Значком может быть только картинка, загруженная на эту доску",
+            )
+        if file.size > MAX_ICON_BYTES:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Картинка для значка должна быть не больше {MAX_ICON_BYTES // 1024} КБ",
+            )
+        board.icon_file_id = icon.file_id
 
 
 @router.delete("/{board_id}", status_code=status.HTTP_204_NO_CONTENT)

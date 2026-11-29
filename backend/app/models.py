@@ -90,9 +90,22 @@ class Folder(Base):
 
 
 class Board(Base):
-    """Доска. Шаблон компании — тоже доска: его видят все, а копию с него получает новая доска."""
+    """Доска. Шаблон компании — тоже доска: его видят все, а копию с него получает новая доска.
+
+    Значок доски — символ из набора приложения на плитке выбранного цвета или картинка
+    из файлов доски. Набор символов и цвета знает браузер, база хранит только их имена.
+    Без значка доска показывается первой буквой названия.
+    """
 
     __tablename__ = "boards"
+    __table_args__ = (
+        CheckConstraint(
+            "(icon_symbol IS NULL) = (icon_color IS NULL)", name="ck_boards_icon_symbol_color"
+        ),
+        CheckConstraint(
+            "icon_symbol IS NULL OR icon_file_id IS NULL", name="ck_boards_icon_symbol_or_file"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
@@ -106,12 +119,24 @@ class Board(Base):
     )
     # Шаблоны не попадают в списки досок, их выбирают при создании новой доски.
     is_template: Mapped[bool] = mapped_column(default=False, server_default=false())
+    icon_symbol: Mapped[str | None] = mapped_column(String(32))
+    icon_color: Mapped[str | None] = mapped_column(String(32))
+    # Файл этой же доски (board_files). Внешнего ключа нет: файлы доски удаляются только
+    # вместе с ней, а копия доски получает их под теми же id.
+    icon_file_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # Связи загружаются только явно (selectinload/joinedload): в асинхронном коде
     # неявный запрос к базе при обращении к атрибуту — ошибка, а не удобство.
     owner: Mapped[User | None] = relationship(lazy="raise")
+
+    def copy_icon_from(self, source: "Board") -> None:
+        """Значок копии доски source. Файлы копия получает под теми же id, поэтому
+        и картинка у неё та же."""
+        self.icon_symbol = source.icon_symbol
+        self.icon_color = source.icon_color
+        self.icon_file_id = source.icon_file_id
 
 
 class BoardMember(Base):

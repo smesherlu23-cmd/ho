@@ -69,5 +69,6 @@ async def save_as_template(
     template = Board(
         name=body.name, owner=target.user, is_template=True, created_at=now, updated_at=now
     )
+    template.copy_icon_from(target.board)
     await save_copy(db, files, template, target.board.id)
     return board_out(template, target.user, Access.MANAGE)

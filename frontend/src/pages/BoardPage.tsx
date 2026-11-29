@@ -1,6 +1,9 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { type Access, ApiError, api, type BoardInfo, canEdit, canManage } from '../api';
 import { useAuth } from '../auth/context';
+import { BoardIconPicker } from '../boardIcons/BoardIconPicker';
+import { iconLook } from '../boardIcons/icon';
+import { useFavicon } from '../boardIcons/useFavicon';
 import { BoardSession, type ConnectionStatus } from '../collab/session';
 import { anchorAt, pinPoint } from '../comments/anchor';
 import type { CommentsState } from '../comments/store';
@@ -67,6 +70,7 @@ export function BoardPage({
   const [copying, setCopying] = useState(false);
   const board = useBoardInfo(boardId, user.id, status === 'connected');
   useDocumentTitle(board.info?.name ?? null);
+  useFavicon(board.info ? iconLook(board.info) : null);
   const [panel, setPanel] = useState<Panel | null>(threadId === null ? null : 'discussion');
   const discussion = useDiscussion(session, boardId, threadId, panel, setPanel);
   const [viewer] = useState(
@@ -236,6 +240,9 @@ export function BoardPage({
               </>
             }
           >
+            {board.info && (
+              <BoardIconPicker board={board.info} editable={editable} onChanged={board.update} />
+            )}
             <BoardName
               boardId={boardId}
               saved={board.info?.name ?? ''}

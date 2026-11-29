@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_PICTURE_SIDE, prepareFile } from './prepare';
+import { MAX_PICTURE_SIDE, centerSquare, prepareFile, squarePicture } from './prepare';
 
 function bitmap(width: number, height: number) {
   return { width, height, close: vi.fn() };
@@ -54,7 +54,17 @@ describe('prepareFile', () => {
     expect(jpeg.picture).toEqual({ width: MAX_PICTURE_SIDE, height: 512 });
     expect(jpeg.name).toBe('фото.jpg');
     expect(jpeg.content.type).toBe('image/jpeg');
-    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, MAX_PICTURE_SIDE, 512);
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      0,
+      0,
+      4096,
+      1024,
+      0,
+      0,
+      MAX_PICTURE_SIDE,
+      512,
+    );
 
     const gif = await prepareFile(new File(['gif'], 'анимация.gif', { type: 'image/gif' }));
     expect(gif.name).toBe('анимация.png');
@@ -77,5 +87,27 @@ describe('prepareFile', () => {
 
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     await expect(prepareFile(file)).rejects.toThrow('не дал нарисовать');
+  });
+
+  it('cuts the middle square of a picture for an icon', async () => {
+    const picture = bitmap(400, 300);
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(picture));
+    const square = await squarePicture(new Blob(['jpg'], { type: 'image/jpeg' }), 128);
+    expect(square?.type).toBe('image/png');
+    expect(drawImage).toHaveBeenCalledWith(picture, 50, 0, 300, 300, 0, 0, 128, 128);
+    expect(picture.close).toHaveBeenCalled();
+  });
+
+  it('has no square of a file that is not a picture', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('bad image')));
+    await expect(squarePicture(new Blob(['?']), 128)).resolves.toBeNull();
+  });
+});
+
+describe('centerSquare', () => {
+  it('takes the middle of a wide, a tall and a square picture', () => {
+    expect(centerSquare(400, 300)).toEqual({ x: 50, y: 0, width: 300, height: 300 });
+    expect(centerSquare(300, 500)).toEqual({ x: 0, y: 100, width: 300, height: 300 });
+    expect(centerSquare(128, 128)).toEqual({ x: 0, y: 0, width: 128, height: 128 });
   });
 });
