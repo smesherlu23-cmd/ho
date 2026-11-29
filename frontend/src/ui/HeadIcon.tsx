@@ -1,5 +1,6 @@
 import { HEAD_SHAPES, type HeadPart } from '../canvas/arrowHeads';
-import type { ArrowHead } from '../model/types';
+import { LINE_WIDTH, dashPattern } from '../model/style';
+import type { ArrowHead, StrokeStyle } from '../model/types';
 
 /** Наконечники в иконке мельче, чем на холсте. */
 const SCALE = 0.8;
@@ -26,17 +27,20 @@ function Part({ part }: { part: HeadPart }) {
 
 /**
  * Отрезок с наконечником head на правом (end) или левом (start) конце: как стрелка
- * выглядит на холсте. dashed рисует линию пунктиром.
+ * выглядит на холсте, тем же начертанием и толщиной width.
  */
 export function HeadIcon({
   head,
   side,
-  dashed = false,
+  strokeStyle = 'solid',
+  width = LINE_WIDTH,
 }: {
   head: ArrowHead;
   side: 'start' | 'end';
-  dashed?: boolean;
+  strokeStyle?: StrokeStyle;
+  width?: number;
 }) {
+  const dash = dashPattern(strokeStyle, width);
   const shape = HEAD_SHAPES[head];
   const tip = side === 'end' ? WIDTH - MARGIN : MARGIN;
   const inset = shape.inset * SCALE * (side === 'end' ? -1 : 1);
@@ -48,7 +52,7 @@ export function HeadIcon({
       height={HEIGHT}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth={width}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -58,7 +62,7 @@ export function HeadIcon({
         y1={HEIGHT / 2}
         x2={x2}
         y2={HEIGHT / 2}
-        strokeDasharray={dashed ? '4 3' : undefined}
+        strokeDasharray={dash.length > 0 ? dash.join(' ') : undefined}
       />
       <g
         transform={`translate(${tip} ${HEIGHT / 2}) rotate(${side === 'end' ? 0 : 180}) scale(${SCALE})`}

@@ -166,6 +166,90 @@ describe('Board', () => {
     expect(onOpenFile).toHaveBeenCalledWith(file);
   });
 
+  it('copies, cuts and pastes elements through the clipboard, between boards too', () => {
+    /** Буфер обмена: то, что положили при копировании, достаётся при вставке. */
+    const stored = new Map<string, string>();
+    const clipboardData = {
+      files: [],
+      setData: (type: string, value: string) => stored.set(type, value),
+      getData: (type: string) => stored.get(type) ?? '',
+    };
+    const editor = new Editor();
+    editor.setViewport({ width: 800, height: 600 });
+    editor.doc.add({
+      id: 'a',
+      kind: 'rectangle',
+      page: editor.pageId,
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 100,
+      text: 'Сервис',
+      stroke: DEFAULT_STROKE,
+      fill: DEFAULT_FILL,
+      z: 1,
+    });
+    const { unmount } = render(<Board editor={editor} boardId="board-1" />);
+
+    // Без выделения копировать нечего: браузер делает своё.
+    expect(fireEvent.copy(window, { clipboardData })).toBe(true);
+    editor.select(['a']);
+    expect(fireEvent.copy(window, { clipboardData })).toBe(false);
+    expect(stored.get('text/plain')).toBe('Сервис');
+    expect(fireEvent.paste(window, { clipboardData })).toBe(false);
+    expect(editor.page.list()).toHaveLength(2);
+
+    expect(fireEvent.cut(window, { clipboardData })).toBe(false);
+    expect(editor.page.list()).toHaveLength(1);
+    unmount();
+
+    // Другая доска в другой вкладке: свой редактор, общий буфер обмена.
+    const other = new Editor();
+    render(<Board editor={other} boardId="board-2" />);
+    expect(fireEvent.paste(window, { clipboardData })).toBe(false);
+    expect(other.page.list()).toMatchObject([{ kind: 'rectangle', text: 'Сервис' }]);
+  });
+
+  it('leaves copying to the browser in a field and when page text is selected', () => {
+    const stored = new Map<string, string>();
+    const clipboardData = {
+      files: [],
+      setData: (type: string, value: string) => stored.set(type, value),
+      getData: () => '',
+    };
+    const editor = new Editor();
+    editor.doc.add({
+      id: 'a',
+      kind: 'rectangle',
+      page: editor.pageId,
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 100,
+      text: '',
+      stroke: DEFAULT_STROKE,
+      fill: DEFAULT_FILL,
+      z: 1,
+    });
+    editor.select(['a']);
+    render(
+      <>
+        <Board editor={editor} boardId="board-1" />
+        <input aria-label="Поле" defaultValue="текст" />
+        <p>Абзац</p>
+      </>,
+    );
+    expect(fireEvent.copy(screen.getByLabelText('Поле'), { clipboardData })).toBe(true);
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText('Абзац'));
+    document.getSelection()?.addRange(range);
+    expect(fireEvent.copy(window, { clipboardData })).toBe(true);
+    document.getSelection()?.removeAllRanges();
+    expect(stored.size).toBe(0);
+    // В буфере нет элементов доски, и в этой вкладке ничего не копировали.
+    expect(fireEvent.paste(window, { clipboardData })).toBe(true);
+  });
+
   it('ignores files when nobody takes them', () => {
     const editor = new Editor();
     render(<Board editor={editor} />);

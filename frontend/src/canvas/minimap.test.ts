@@ -66,7 +66,7 @@ describe('minimap', () => {
       route: 'straight',
       startHead: 'none',
       endHead: 'arrow',
-      dashed: false,
+      strokeStyle: 'solid',
       text: '',
       stroke: DEFAULT_STROKE,
       z: 2,

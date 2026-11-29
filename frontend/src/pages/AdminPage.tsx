@@ -6,9 +6,11 @@ import { NewUserForm } from './admin/NewUserForm';
 import { UserRow } from './admin/UserRow';
 import admin from './admin/admin.module.css';
 import { AppHeader } from './AppHeader';
+import { useDocumentTitle } from '../ui/useDocumentTitle';
 import styles from './pages.module.css';
 
 export function AdminPage() {
+  useDocumentTitle('Пользователи');
   const { user } = useAuth();
   return (
     <div className={styles.app}>

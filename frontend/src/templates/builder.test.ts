@@ -39,10 +39,10 @@ describe('TemplateBuilder', () => {
     const t = new TemplateBuilder();
     const a = t.shape('rectangle', 0, 0, 'A');
     const b = t.shape('rectangle', 400, 0, 'B');
-    const arrow = t.arrow(a, b, { text: 'вызывает', dashed: true });
+    const arrow = t.arrow(a, b, { text: 'вызывает', strokeStyle: 'dashed' });
     expect(arrow).toMatchObject({
       ...DEFAULT_ARROW_STYLE,
-      dashed: true,
+      strokeStyle: 'dashed',
       text: 'вызывает',
       start: { x: 160, y: 40, shapeId: a.id },
       end: { x: 400, y: 40, shapeId: b.id },

@@ -4,10 +4,12 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ROLE_NAMES } from '../auth/ac
 import { useAuth } from '../auth/context';
 import controls from '../ui/controls.module.css';
 import { AppHeader } from './AppHeader';
+import { useDocumentTitle } from '../ui/useDocumentTitle';
 import forms from './forms.module.css';
 import styles from './pages.module.css';
 
 export function AccountPage() {
+  useDocumentTitle('Учётная запись');
   const { user } = useAuth();
   return (
     <div className={styles.app}>

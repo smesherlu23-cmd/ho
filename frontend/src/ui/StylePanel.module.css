@@ -1,0 +1,43 @@
+.panel {
+  position: absolute;
+  top: 72px;
+  right: 16px;
+  z-index: 5;
+  width: 236px;
+  max-height: calc(100% - 200px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+}
+
+.toggles {
+  display: flex;
+  gap: 2px;
+}
+
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  background: var(--bg-hover);
+}
+
+.toggle[aria-pressed='true'] {
+  border-color: var(--bg-active);
+  background: var(--bg-active);
+  color: var(--text-on-active);
+}

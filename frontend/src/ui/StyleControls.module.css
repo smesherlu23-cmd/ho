@@ -1,0 +1,92 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.section + .section {
+  border-top: 1px solid var(--border);
+}
+
+.title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Убираем отступ ряда кнопок с панели инструментов: на панели оформления он лишний. */
+.rows > [role='group'] {
+  margin-left: 0;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(9, 20px);
+  gap: 4px;
+}
+
+.swatch {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* Без заливки: белый кружок, перечёркнутый наискось. */
+.swatch[data-empty] {
+  background:
+    linear-gradient(135deg, transparent 45%, var(--danger) 45%, var(--danger) 55%, transparent 55%),
+    var(--bg-panel) !important;
+}
+
+.swatch[aria-pressed='true'],
+.swatch[data-pressed] {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+.swatch:focus-visible,
+.custom:focus-within {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+/* Свой цвет: радужный кружок, по щелчку открывается системная палитра. */
+.custom {
+  overflow: hidden;
+  background: conic-gradient(#e03131, #f08c00, #fab005, #2f9e44, #1971c2, #6741d9, #e03131);
+}
+
+.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}

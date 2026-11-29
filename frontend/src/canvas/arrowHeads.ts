@@ -73,6 +73,7 @@ function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]): void {
 /**
  * Рисует наконечник с остриём в tip, повёрнутый на angle (направление линии к острию).
  * Толщину и цвет линии задаёт вызывающий; fill — цвет линии, background — цвет фона.
+ * scale увеличивает наконечник толстой линии, толщина его контура остаётся толщиной линии.
  */
 export function drawHead(
   ctx: CanvasRenderingContext2D,
@@ -80,12 +81,15 @@ export function drawHead(
   tip: Point,
   angle: number,
   colors: { fill: string; background: string },
+  scale = 1,
 ): void {
   const { parts } = HEAD_SHAPES[head];
   if (parts.length === 0) return;
   ctx.save();
   ctx.translate(tip.x, tip.y);
   ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.lineWidth /= scale;
   ctx.setLineDash([]);
   for (const part of parts) {
     ctx.beginPath();

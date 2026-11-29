@@ -11,6 +11,7 @@ import { useEditorState } from '../editor/useEditorState';
 import type { BoardFiles } from '../files/boardFiles';
 import type { Point } from '../model/types';
 import { ShapePanel } from '../ui/ShapePanel';
+import { StylePanel } from '../ui/StylePanel';
 import { COMMENT_TOOL, IconButton, Toolbar } from '../ui/Toolbar';
 import { useStoredFlag } from '../ui/useStoredFlag';
 import { ZoomControls } from '../ui/ZoomControls';
@@ -64,6 +65,7 @@ export function BoardView({
         <div className={styles.stage} onPointerDownCapture={() => follow?.stop()}>
           <Board
             editor={editor}
+            boardId={files.boardId}
             presence={presence}
             images={files.images}
             onOpenFile={(file) => files.open(file)}
@@ -103,7 +105,6 @@ export function BoardView({
                   smartDrawing={state.smartDrawing}
                   onSmartDrawingChange={(enabled) => editor.setSmartDrawing(enabled)}
                   arrowStyle={state.arrowStyle}
-                  selectionArrowStyle={state.selectionArrowStyle}
                   onArrowStyleChange={(patch) => editor.setArrowStyle(patch)}
                   shapesOpen={shapesOpen}
                   onShapesToggle={() => setShapesOpen(!shapesOpen)}
@@ -148,6 +149,9 @@ export function BoardView({
               onPick={(tool, preset) => editor.setTool(tool, preset)}
               onClose={() => setShapesOpen(false)}
             />
+          )}
+          {state.selectionStyle && !state.readOnly && (
+            <StylePanel style={state.selectionStyle} onChange={(patch) => editor.setStyle(patch)} />
           )}
           {menuAt && (
             <BoardMenu

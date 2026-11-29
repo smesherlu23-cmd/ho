@@ -69,22 +69,41 @@ export function BoardMenu({
         if (moveMenuFocus(e.currentTarget, e.key)) e.preventDefault();
       }}
     >
+      {selected && !readOnly && single && hasText(single) && (
+        <MenuItem shortcut="Enter" onClick={run(() => editor.editSelectedText())}>
+          Изменить текст
+        </MenuItem>
+      )}
+      {selected && (
+        <MenuItem shortcut="Ctrl+C" onClick={run(() => editor.copySelection())}>
+          Копировать
+        </MenuItem>
+      )}
       {selected && !readOnly && (
         <>
-          {single && hasText(single) && (
-            <MenuItem shortcut="Enter" onClick={run(() => editor.editSelectedText())}>
-              Изменить текст
-            </MenuItem>
-          )}
+          <MenuItem shortcut="Ctrl+X" onClick={run(() => editor.cutSelection())}>
+            Вырезать
+          </MenuItem>
           <MenuItem shortcut="Ctrl+D" onClick={run(() => editor.duplicateSelection())}>
             Дублировать
           </MenuItem>
-          <MenuItem shortcut="Delete" danger onClick={run(() => editor.deleteSelection())}>
-            Удалить
-          </MenuItem>
-          <MenuSeparator />
         </>
       )}
+      {!readOnly && (
+        <MenuItem
+          shortcut="Ctrl+V"
+          disabled={!editor.canPaste}
+          onClick={run(() => editor.paste({ screen: at }))}
+        >
+          Вставить
+        </MenuItem>
+      )}
+      {selected && !readOnly && (
+        <MenuItem shortcut="Delete" danger onClick={run(() => editor.deleteSelection())}>
+          Удалить
+        </MenuItem>
+      )}
+      {(selected || !readOnly) && <MenuSeparator />}
       {selected && (
         <MenuItem shortcut="Shift+2" onClick={run(() => editor.zoomToSelection())}>
           Показать выделенное

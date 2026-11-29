@@ -141,6 +141,9 @@
 }
 
 .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: inherit;
   font-weight: 700;
   text-decoration: none;

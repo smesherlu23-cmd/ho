@@ -5,8 +5,9 @@ import { type BoardsView, boardsPath } from '../router';
 import controls from '../ui/controls.module.css';
 import { Link } from '../ui/Link';
 import { AppHeader } from './AppHeader';
+import { useDocumentTitle } from '../ui/useDocumentTitle';
 import list from './boards/boards.module.css';
-import { ACCESS_TEXT, BoardRow, confirmAndDelete } from './boards/BoardRow';
+import { ACCESS_TEXT, BoardRow, DeleteBoardDialog } from './boards/BoardRow';
 import { MyBoards } from './boards/MyBoards';
 import { FromTemplateDialog } from './boards/NewBoardDialog';
 import styles from './pages.module.css';
@@ -15,6 +16,7 @@ const UNREACHABLE = 'Сервер недоступен. Попробуйте о�
 
 /** Список досок: свои по папкам, доступные от коллег, шаблоны компании и, администратору, все. */
 export function BoardsPage({ view }: { view: BoardsView }) {
+  useDocumentTitle('Доски');
   const { user } = useAuth();
   const admin = user.role === 'admin';
   return (
@@ -77,7 +79,7 @@ function useBoards(load: () => Promise<BoardInfo[]>) {
       cancelled = true;
     };
   }, [load]);
-  return { boards, setBoards, error, setError };
+  return { boards, setBoards, error };
 }
 
 /** Чужие доски, к которым пользователю дали доступ. */
@@ -120,13 +122,9 @@ function SharedBoards() {
  * и администратор могут его удалить.
  */
 function CompanyTemplates() {
-  const { boards: templates, setBoards, error, setError } = useBoards(api.listTemplates);
+  const { boards: templates, setBoards, error } = useBoards(api.listTemplates);
   const [chosen, setChosen] = useState<BoardInfo | null>(null);
-  const remove = async (template: BoardInfo) => {
-    if (await confirmAndDelete(template, setError)) {
-      setBoards((all) => all?.filter((t) => t.id !== template.id) ?? null);
-    }
-  };
+  const [deleting, setDeleting] = useState<BoardInfo | null>(null);
   return (
     <>
       <div className={styles.listHeader}>
@@ -163,7 +161,7 @@ function CompanyTemplates() {
                   type="button"
                   className={controls.ghost}
                   aria-label={`Удалить шаблон ${template.name}`}
-                  onClick={() => void remove(template)}
+                  onClick={() => setDeleting(template)}
                 >
                   Удалить
                 </button>
@@ -173,18 +171,24 @@ function CompanyTemplates() {
         </ul>
       )}
       {chosen && <FromTemplateDialog template={chosen} onClose={() => setChosen(null)} />}
+      {deleting && (
+        <DeleteBoardDialog
+          board={deleting}
+          onDeleted={(deleted) => {
+            setBoards((all) => all?.filter((b) => b.id !== deleted.id) ?? null);
+            setDeleting(null);
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </>
   );
 }
 
 /** Все доски сервера: администратор находит и удаляет любую. */
 function AllBoards() {
-  const { boards, setBoards, error, setError } = useBoards(api.listAllBoards);
-  const remove = async (board: BoardInfo) => {
-    if (await confirmAndDelete(board, setError)) {
-      setBoards((all) => all?.filter((b) => b.id !== board.id) ?? null);
-    }
-  };
+  const { boards, setBoards, error } = useBoards(api.listAllBoards);
+  const [deleting, setDeleting] = useState<BoardInfo | null>(null);
   return (
     <>
       <div className={styles.listHeader}>
@@ -208,13 +212,23 @@ function AllBoards() {
                 type="button"
                 className={controls.ghost}
                 aria-label={`Удалить доску ${board.name}`}
-                onClick={() => void remove(board)}
+                onClick={() => setDeleting(board)}
               >
                 Удалить
               </button>
             </BoardRow>
           ))}
         </ul>
+      )}
+      {deleting && (
+        <DeleteBoardDialog
+          board={deleting}
+          onDeleted={(deleted) => {
+            setBoards((all) => all?.filter((b) => b.id !== deleted.id) ?? null);
+            setDeleting(null);
+          }}
+          onClose={() => setDeleting(null)}
+        />
       )}
     </>
   );

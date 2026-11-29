@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '../ui/Link';
+import { Logo } from '../ui/Logo';
 import { NotificationBell } from '../ui/NotificationBell';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { UserMenu } from '../ui/UserMenu';
@@ -13,7 +14,7 @@ export function AppHeader({ children, actions }: { children?: ReactNode; actions
   return (
     <header className={styles.header}>
       <Link className={styles.logo} to="/" title="К списку досок">
-        Whatever
+        <Logo />
       </Link>
       {children}
       <span className={styles.spacer} />

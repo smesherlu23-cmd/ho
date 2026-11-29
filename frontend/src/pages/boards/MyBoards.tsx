@@ -3,10 +3,11 @@ import { api, type BoardInfo, errorText, type Folder } from '../../api';
 import { useAuth } from '../../auth/context';
 import { boardsPath } from '../../router';
 import controls from '../../ui/controls.module.css';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Link } from '../../ui/Link';
 import styles from '../pages.module.css';
 import list from './boards.module.css';
-import { BoardRow, confirmAndDelete } from './BoardRow';
+import { BoardRow, DeleteBoardDialog } from './BoardRow';
 import { folderChoices, folderPath, subfolders } from './folders';
 import { NewBoardDialog } from './NewBoardDialog';
 
@@ -22,6 +23,8 @@ export function MyBoards({ folderId }: { folderId: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [creatingBoard, setCreatingBoard] = useState(false);
+  /** Что пользователь собрался удалить: окно подтверждения открыто, пока здесь не null. */
+  const [deleting, setDeleting] = useState<{ board: BoardInfo } | { folder: Folder } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,26 +70,21 @@ export function MyBoards({ folderId }: { folderId: string | null }) {
     }
   };
 
+  /** Удаляет папку на сервере. Ошибку показывает окно подтверждения. */
   const deleteFolder = async (folder: Folder) => {
-    const question = `Удалить папку «${folder.name}»? Её доски и папки переместятся на уровень выше.`;
-    if (!window.confirm(question)) return;
-    try {
-      await api.deleteFolder(folder.id);
-      // Сервер поднял содержимое на уровень выше; здесь то же самое, без повторной загрузки.
-      setFolders((all) =>
-        all
-          .filter((f) => f.id !== folder.id)
-          .map((f) => (f.parent_id === folder.id ? { ...f, parent_id: folder.parent_id } : f)),
-      );
-      setBoards(
-        (all) =>
-          all?.map((b) =>
-            b.folder_id === folder.id ? { ...b, folder_id: folder.parent_id } : b,
-          ) ?? null,
-      );
-    } catch (err) {
-      failed(err);
-    }
+    await api.deleteFolder(folder.id);
+    // Сервер поднял содержимое на уровень выше; здесь то же самое, без повторной загрузки.
+    setFolders((all) =>
+      all
+        .filter((f) => f.id !== folder.id)
+        .map((f) => (f.parent_id === folder.id ? { ...f, parent_id: folder.parent_id } : f)),
+    );
+    setBoards(
+      (all) =>
+        all?.map((b) => (b.folder_id === folder.id ? { ...b, folder_id: folder.parent_id } : b)) ??
+        null,
+    );
+    setDeleting(null);
   };
 
   const moveBoard = async (board: BoardInfo, target: string | null) => {
@@ -98,10 +96,9 @@ export function MyBoards({ folderId }: { folderId: string | null }) {
     }
   };
 
-  const deleteBoard = async (board: BoardInfo) => {
-    if (await confirmAndDelete(board, setError)) {
-      setBoards((all) => all?.filter((b) => b.id !== board.id) ?? null);
-    }
+  const boardDeleted = (board: BoardInfo) => {
+    setBoards((all) => all?.filter((b) => b.id !== board.id) ?? null);
+    setDeleting(null);
   };
 
   if (folderId !== null && boards !== null && current === null) {
@@ -169,7 +166,7 @@ export function MyBoards({ folderId }: { folderId: string | null }) {
               key={folder.id}
               folder={folder}
               onRename={(name) => void renameFolder(folder, name)}
-              onDelete={() => void deleteFolder(folder)}
+              onDelete={() => setDeleting({ folder })}
             />
           ))}
           {here.map((board) => (
@@ -191,13 +188,34 @@ export function MyBoards({ folderId }: { folderId: string | null }) {
                 type="button"
                 className={controls.ghost}
                 aria-label={`Удалить доску ${board.name}`}
-                onClick={() => void deleteBoard(board)}
+                onClick={() => setDeleting({ board })}
               >
                 Удалить
               </button>
             </BoardRow>
           ))}
         </ul>
+      )}
+      {deleting && 'board' in deleting && (
+        <DeleteBoardDialog
+          board={deleting.board}
+          onDeleted={boardDeleted}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+      {deleting && 'folder' in deleting && (
+        <ConfirmDialog
+          title="Удалить папку?"
+          action="Удалить папку"
+          failure="Не удалось удалить папку. Проверьте связь с сервером."
+          onConfirm={() => deleteFolder(deleting.folder)}
+          onClose={() => setDeleting(null)}
+        >
+          <p>
+            Папка <strong>«{deleting.folder.name}»</strong> удалится. Доски и папки из неё не
+            пропадут: они переместятся на уровень выше.
+          </p>
+        </ConfirmDialog>
       )}
     </>
   );

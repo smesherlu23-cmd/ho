@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { type Access, api, type BoardInfo } from '../../api';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import controls from '../../ui/controls.module.css';
 import { Link } from '../../ui/Link';
 import styles from '../pages.module.css';
@@ -34,21 +35,38 @@ export function BoardRow({
   );
 }
 
-/** Удаляет доску или шаблон после подтверждения. Возвращает true, если удалось. */
-export async function confirmAndDelete(
-  board: BoardInfo,
-  onError: (text: string) => void,
-): Promise<boolean> {
-  const question = board.is_template
-    ? `Удалить шаблон «${board.name}»? Доски, созданные по нему, останутся.`
-    : `Удалить доску «${board.name}»? Это нельзя отменить.`;
-  if (!window.confirm(question)) return false;
-  try {
-    await api.deleteBoard(board.id);
-    return true;
-  } catch {
-    const what = board.is_template ? 'шаблон' : 'доску';
-    onError(`Не удалось удалить ${what} «${board.name}». Проверьте связь с сервером.`);
-    return false;
-  }
+/**
+ * Подтверждение удаления доски или шаблона. Доска удаляется на сервере вместе с файлами,
+ * обсуждениями и версиями, поэтому окно называет её и предупреждает, что вернуть её нельзя.
+ */
+export function DeleteBoardDialog({
+  board,
+  onDeleted,
+  onClose,
+}: {
+  board: BoardInfo;
+  onDeleted: (board: BoardInfo) => void;
+  onClose: () => void;
+}) {
+  const template = board.is_template;
+  return (
+    <ConfirmDialog
+      title={template ? 'Удалить шаблон?' : 'Удалить доску?'}
+      action={template ? 'Удалить шаблон' : 'Удалить доску'}
+      failure={`Не удалось удалить ${template ? 'шаблон' : 'доску'}. Проверьте связь с сервером.`}
+      onConfirm={async () => {
+        await api.deleteBoard(board.id);
+        onDeleted(board);
+      }}
+      onClose={onClose}
+    >
+      <p>
+        {template ? 'Шаблон' : 'Доска'} <strong>«{board.name}»</strong>{' '}
+        {template
+          ? 'исчезнет из списка шаблонов компании. Доски, созданные по нему, останутся.'
+          : 'удалится вместе со страницами, файлами, обсуждениями и историей версий у всех участников.'}
+      </p>
+      <p className={controls.muted}>Это действие нельзя отменить.</p>
+    </ConfirmDialog>
+  );
 }
