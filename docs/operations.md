@@ -46,7 +46,7 @@ docker compose exec backend python -m app.cli create-admin admin --name "Ива�
 а в `docker compose logs backend` будет указано, какая переменная и что с ней не так.
 
 История версий досок хранится в базе. Версия — доска целиком, поэтому от настроек
-`WHATEVER_VERSION_INTERVAL_MINUTES` (как часто сохраняется версия, пока доску меняют)
+`WHATEVER_VERSION_INTERVAL_MINUTES` (чаще скольких минут версия не сохраняется сама, 60)
 и `WHATEVER_VERSION_RETENTION_DAYS` (сколько дней хранятся безымянные версии) зависит,
 как быстро растёт база. Названные версии хранятся, пока их не удалят.
 
@@ -97,15 +97,15 @@ WHATEVER_IMAGE_PREFIX=ghcr.io/smesherlu23-cmd/whatever
 
 ```bash
 make backup                                 # копия перед обновлением
-git fetch --tags && git checkout v0.4.0     # docker-compose.yml и скрипты этой версии
-sed -i 's/^WHATEVER_VERSION=.*/WHATEVER_VERSION=0.4.0/' .env   # или впишите строку
+git fetch --tags && git checkout v0.4.1     # docker-compose.yml и скрипты этой версии
+sed -i 's/^WHATEVER_VERSION=.*/WHATEVER_VERSION=0.4.1/' .env   # или впишите строку
 docker compose pull
 docker compose up -d --no-build --wait --remove-orphans
 ```
 
 **Сервер без доступа в интернет.** На странице релиза на GitHub лежит архив
 `whatever-<версия>-images.tar.gz` со всеми образами. Перенесите его на сервер и загрузите:
-`docker load -i whatever-0.4.0-images.tar.gz`, дальше — как выше, без `docker compose pull`.
+`docker load -i whatever-0.4.1-images.tar.gz`, дальше — как выше, без `docker compose pull`.
 
 **Сборка на сервере** из исходников (без `WHATEVER_IMAGE_PREFIX` и `WHATEVER_VERSION`):
 

@@ -37,7 +37,7 @@ from app.core.db import Sessions
 from app.core.metrics import Metrics
 from app.models import Board, BoardUpdate, BoardVersion
 from app.sync.limits import AWARENESS_BURST, AWARENESS_MAX_BYTES, AWARENESS_PER_SECOND, RateLimit
-from app.versions import save_version
+from app.versions import remember_editors, save_version
 
 log = logging.getLogger(__name__)
 
@@ -63,8 +63,10 @@ class SavePolicy:
     может быть открыта весь день), и при её закрытии.
 
     Версия доски сохраняется через version_interval после первого изменения, которого нет
-    в прошлой версии, и при закрытии комнаты, если с тех пор доску меняли. Автоматические
-    версии старше version_retention удаляются (см. app.versions).
+    в прошлой версии. Кроме того, когда все ушли с доски и перед первой правкой сеанса,
+    если на доске есть то, чего нет ни в одной версии, но только если с последней версии
+    прошло не меньше version_interval. Иначе каждый короткий сеанс правки давал бы свою
+    версию. Автоматические версии старше version_retention удаляются (см. app.versions).
     """
 
     delay: float
@@ -138,6 +140,8 @@ class Room:
         self._version_timer: asyncio.TimerHandle | None = None
         # Того, что на доске сейчас, нет ни в одной версии: перед первой правкой его сохраняют.
         self._baseline_needed = False
+        # Когда сохранена последняя версия доски, по часам цикла событий. None — версий нет.
+        self._last_version: float | None = None
         self.doc.observe(lambda event: self._received.append(event.update))
         self.awareness.observe(self._on_awareness)
 
@@ -153,18 +157,24 @@ class Room:
                     BoardUpdate.board_id == self.board_id
                 )
             )
-            last_version = await session.scalar(
-                select(func.max(BoardVersion.created_at)).where(
-                    BoardVersion.board_id == self.board_id
+            # Время последней версии сравнивается со временем базы, а не этого процесса.
+            last_version, now = (
+                await session.execute(
+                    select(func.max(BoardVersion.created_at), func.now()).where(
+                        BoardVersion.board_id == self.board_id
+                    )
                 )
-            )
+            ).one()
         self.doc.apply_update(state)
         self._received.clear()
         # Содержимое записано позже последней версии: доску создали по шаблону, её версии
-        # удалены по сроку или прошлый сеанс не успел сохранить версию.
+        # удалены по сроку или прошлый сеанс закрылся раньше, чем можно было сохранить версию.
         self._baseline_needed = last_change is not None and (
             last_version is None or last_version < last_change
         )
+        if last_version is not None:
+            age = (now - last_version).total_seconds()
+            self._last_version = asyncio.get_running_loop().time() - age
         self.loaded = True
 
     async def save(self) -> None:
@@ -235,7 +245,8 @@ class Room:
         self._unsaved.clear()
 
     async def close(self) -> None:
-        """Записывает всё несохранённое, сжимает историю доски и сохраняет её версию."""
+        """Записывает всё несохранённое, сжимает историю доски и сохраняет её версию,
+        если доску меняли и с прошлой версии прошло достаточно времени."""
         self._stop_saving()
         await asyncio.gather(*self._writes, return_exceptions=True)
         if not self.loaded or self._discarded:
@@ -243,8 +254,10 @@ class Room:
             return
         await self.save()
         await self.compact()
-        if self._unversioned:
+        if self._unversioned and self._version_allowed():
             await self._save_auto_version(self._take_version())
+        # Версию не сохранили (рано или не вышло): кто менял доску, войдёт в следующую.
+        await self._remember_editors()
 
     async def compact(self) -> None:
         """Заменяет накопленные дельты одним снимком, чтобы доска открывалась быстрее."""
@@ -325,8 +338,29 @@ class Room:
             self._version_timer = None
 
     def _version_due(self) -> None:
+        # Таймер заведён первой правкой после прошлой версии, так что с неё прошёл интервал.
         self._version_timer = None
         self._write_soon(self._save_auto_version(self._take_version()))
+
+    def _version_allowed(self) -> bool:
+        """Можно ли сохранить автоматическую версию: прошёл ли интервал с последней версии."""
+        if self._last_version is None:
+            return True
+        elapsed = asyncio.get_running_loop().time() - self._last_version
+        return elapsed >= self.policy.version_interval.total_seconds()
+
+    async def _remember_editors(self) -> None:
+        """Записывает в базу, кто менял доску после прошлой версии: комната закрывается,
+        а они должны войти в следующую версию. Сбой не страшен: правки уже в базе,
+        и потеряется только то, кто их сделал."""
+        if not self._editors:
+            return
+        editors, self._editors = frozenset(self._editors), set()
+        try:
+            async with self.sessions() as session:
+                await remember_editors(session, self.board_id, editors)
+        except Exception:
+            log.warning("board %s: remembering its editors failed", self.board_id, exc_info=True)
 
     async def _save_auto_version(self, pending: _PendingVersion) -> None:
         """Записывает автоматическую версию. Сбой не страшен: правки уже в базе, а в версию
@@ -354,6 +388,7 @@ class Room:
                 name=name,
                 saved_by=saved_by,
             )
+        self._last_version = asyncio.get_running_loop().time()
         await self.broadcast(VERSIONS_CHANGED)
         return version_id
 
@@ -410,7 +445,8 @@ class Room:
             # Зрителю отвечают на запрос, но его изменения не применяются и не рассылаются.
             log.debug("board %s: dropped a change from a read-only connection", self.board_id)
             return
-        before = self.doc.get_update() if changes and self._baseline_needed else None
+        baseline = changes and self._baseline_needed and self._version_allowed()
+        before = self.doc.get_update() if baseline else None
         # Между применением сообщения и учётом изменений нет await,
         # поэтому изменения из других подключений сюда не попадут.
         reply = handle_sync_message(message[1:], self.doc)
@@ -425,11 +461,13 @@ class Room:
     def _accept(self, conn: Connection, updates: list[bytes], before: bytes | None) -> None:
         """Учитывает принятые изменения: их запись в базу и версию, в которую они войдут.
 
-        before — содержимое доски до них, если его нет ни в одной версии: тогда оно
-        сохраняется версией, чтобы к нему можно было вернуться.
+        before — содержимое доски до них, если его нет ни в одной версии и прошлая версия
+        не слишком свежая: тогда оно сохраняется версией, чтобы к нему можно было вернуться.
+        Если же прошлая версия свежая, то, что было, войдёт в следующую вместе с этими правками.
         """
+        self._baseline_needed = False
         if before is not None:
-            self._baseline_needed = False
+            # Кто менял доску до этого сеанса, версия возьмёт из базы (app.versions).
             baseline = _PendingVersion(before, frozenset(), changed=False)
             self._write_soon(self._save_auto_version(baseline))
         self._unsaved.extend(updates)

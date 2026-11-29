@@ -33,8 +33,8 @@ from tests.test_outbox import Overflows, Stuck, settle
 ROOM_SAVE_VERSION = "app.sync.room.save_version"
 
 COMPACT_AFTER = 50
-# Запись почти без задержки: тесты ждут её доли секунды. Версии — как на сервере, раз в
-# десять минут: тесты, которым нужны версии, задают свой интервал.
+# Запись почти без задержки: тесты ждут её доли секунды. Версии — не чаще раза в десять
+# минут: тесты, которым нужны версии по таймеру, задают свой интервал.
 POLICY = SavePolicy(
     delay=0.01,
     compact_after=COMPACT_AFTER,
@@ -374,6 +374,16 @@ async def test_a_session_without_changes_saves_no_version(
     assert await saved_versions(sessions, board_id) == []
 
 
+async def add_version(sessions: Sessions, board_id: uuid.UUID, *, age: timedelta) -> None:
+    """Названная версия пустой доски, сохранённая age назад."""
+    async with sessions() as session:
+        created_at = datetime.now(UTC) - age
+        session.add(
+            BoardVersion(board_id=board_id, name="Раньше", state=EMPTY_STATE, created_at=created_at)
+        )
+        await session.commit()
+
+
 async def test_the_board_before_its_first_change_is_kept_when_no_version_has_it(
     sessions: Sessions, someone: uuid.UUID
 ) -> None:
@@ -381,17 +391,66 @@ async def test_the_board_before_its_first_change_is_kept_when_no_version_has_it(
     editor = Editor()
     await store_history(sessions, board_id, editor, 2)
     rooms = RoomManager(sessions, POLICY)
-    for value in (1, 2):
-        async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
-            conn = next(iter(room.connections))
-            await room.receive(conn, create_update_message(editor.set("extra", value)))
+    async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
+        conn = next(iter(room.connections))
+        await room.receive(conn, create_update_message(editor.set("extra", 1)))
     before = {"shape-0": 0, "shape-1": 1}
-    # Во второй раз доска такая, как в последней версии: сохранять её заново незачем.
-    assert await saved_versions(sessions, board_id) == [
-        Saved(None, None, set(), before),
-        Saved(None, None, {someone}, {**before, "extra": 1}),
-        Saved(None, None, {someone}, {**before, "extra": 2}),
+    # Версия перед правкой только что сохранена, поэтому уход с доски новую не сохраняет.
+    assert await saved_versions(sessions, board_id) == [Saved(None, None, set(), before)]
+    # Но кто правил доску, запомнено: это видно в следующей версии, и только в ней.
+    await rooms.save_version(board_id, "Итог", someone)
+    await rooms.save_version(board_id, "Ещё раз", someone)
+    assert (await saved_versions(sessions, board_id))[1:] == [
+        Saved("Итог", someone, {someone}, {**before, "extra": 1}),
+        Saved("Ещё раз", someone, set(), {**before, "extra": 1}),
     ]
+
+
+async def test_a_recent_version_postpones_the_automatic_ones(
+    sessions: Sessions, someone: uuid.UUID
+) -> None:
+    board_id = await new_board(sessions)
+    await add_version(sessions, board_id, age=POLICY.version_interval / 2)
+    # На доске есть правки новее версии, но и перед первой правкой, и при уходе с доски
+    # версия не сохраняется: прошлая моложе интервала. Правки войдут в следующую.
+    editor = Editor()
+    await store_history(sessions, board_id, editor, 2)
+    rooms = RoomManager(sessions, POLICY)
+    async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
+        conn = next(iter(room.connections))
+        await room.receive(conn, create_update_message(editor.set("extra", 1)))
+    assert [version.name for version in await saved_versions(sessions, board_id)] == ["Раньше"]
+
+
+async def test_leaving_saves_a_version_when_the_last_one_is_old_enough(
+    sessions: Sessions, someone: uuid.UUID
+) -> None:
+    board_id = await new_board(sessions)
+    await add_version(sessions, board_id, age=POLICY.version_interval + timedelta(minutes=1))
+    rooms = RoomManager(sessions, POLICY)
+    async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
+        conn = next(iter(room.connections))
+        await room.receive(conn, create_update_message(Editor().set("a", 1)))
+    assert await saved_versions(sessions, board_id) == [
+        Saved("Раньше", None, set(), {}),
+        Saved(None, None, {someone}, {"a": 1}),
+    ]
+
+
+async def test_closing_survives_a_failure_to_remember_the_editors(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch, someone: uuid.UUID
+) -> None:
+    board_id = await new_board(sessions)
+    await add_version(sessions, board_id, age=timedelta(0))
+    monkeypatch.setattr("app.sync.room.remember_editors", broken_save)
+    rooms = RoomManager(sessions, POLICY)
+    async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
+        conn = next(iter(room.connections))
+        await room.receive(conn, create_update_message(Editor().set("a", 1)))
+    # Правка записана, теряется только то, кто её сделал.
+    assert await restored(sessions, board_id) == {"a": 1}
+    await rooms.save_version(board_id, "Итог", someone)
+    assert (await saved_versions(sessions, board_id))[-1].editors == set()
 
 
 async def test_a_named_version_takes_the_changes_made_so_far(
