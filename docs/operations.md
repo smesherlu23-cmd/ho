@@ -46,7 +46,7 @@ docker compose exec backend python -m app.cli create-admin admin --name "Ива�
 а в `docker compose logs backend` будет указано, какая переменная и что с ней не так.
 
 История версий досок хранится в базе. Версия — доска целиком, поэтому от настроек
-`WHATEVER_VERSION_INTERVAL_MINUTES` (как часто сохраняется версия, пока доску меняют)
+`WHATEVER_VERSION_INTERVAL_MINUTES` (чаще скольких минут версия не сохраняется сама, 60)
 и `WHATEVER_VERSION_RETENTION_DAYS` (сколько дней хранятся безымянные версии) зависит,
 как быстро растёт база. Названные версии хранятся, пока их не удалят.
 

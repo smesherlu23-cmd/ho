@@ -191,8 +191,8 @@ class BoardVersion(Base):
     """Версия доски: всё её содержимое в какой-то момент, одним обновлением Yjs.
 
     Автоматические версии (без названия) комната доски сохраняет сама, пока доску меняют,
-    и удаляет, когда они старше срока хранения. Названные версии сохраняют люди, и хранятся они,
-    пока их не удалят.
+    но не чаще раза в заданный интервал, и удаляет, когда они старше срока хранения.
+    Названные версии сохраняют люди, и хранятся они, пока их не удалят.
     """
 
     __tablename__ = "board_versions"
@@ -222,6 +222,23 @@ class BoardVersionEditor(Base):
 
     version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("board_versions.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class BoardPendingEditor(Base):
+    """Кто менял доску после её последней версии в сеансах, которые уже закрылись.
+
+    Открытая комната помнит своих участников сама. Закрываясь без новой версии, она
+    дописывает их сюда, а следующая версия доски забирает их отсюда себе (app.versions).
+    """
+
+    __tablename__ = "board_pending_editors"
+
+    board_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("boards.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
