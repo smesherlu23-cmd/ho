@@ -101,7 +101,6 @@ describe('BoardsPage', () => {
   });
 
   it('creates, renames and deletes folders', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     serve((method, path, body) => {
       if (method === 'POST' && path === '/folders') return Response.json(folder('f-new', 'Архив'));
       if (method === 'PATCH') return Response.json({ ...PROJECTS, ...(body as object) });
@@ -123,6 +122,9 @@ describe('BoardsPage', () => {
     expect(await screen.findByRole('link', { name: /Работа/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить папку Работа' }));
+    const dialog = screen.getByRole('dialog', { name: 'Удалить папку?' });
+    expect(dialog.textContent).toContain('переместятся на уровень выше');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить папку' }));
     // Вложенная папка поднялась на уровень выше.
     expect(await screen.findByRole('link', { name: /Бэкенд/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Работа/ })).toBeNull();
@@ -147,19 +149,33 @@ describe('BoardsPage', () => {
     });
   });
 
-  it('deletes a board after confirmation', async () => {
-    serve((method) => (method === 'DELETE' ? new Response(null, { status: 204 }) : null));
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  it('deletes a board only after confirmation in a dialog', async () => {
+    const fetch = serve((method) =>
+      method === 'DELETE' ? new Response(null, { status: 204 }) : null,
+    );
     render(withAuth(<BoardsPage view={ROOT} />, asMember));
 
     const remove = await screen.findByRole('button', { name: `Удалить доску ${IN_ROOT.name}` });
     fireEvent.click(remove);
-    expect(confirm).toHaveBeenCalledOnce();
+    let dialog = screen.getByRole('dialog', { name: 'Удалить доску?' });
+    expect(dialog.textContent).toContain(`«${IN_ROOT.name}»`);
+    expect(dialog.textContent).toContain('Это действие нельзя отменить.');
+    // В фокусе «Отмена»: случайный Enter доску не удалит.
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Отмена' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(fetch).not.toHaveBeenCalledWith(`/api/boards/${IN_ROOT.id}`, expect.anything());
     expect(screen.getByText(IN_ROOT.name)).toBeTruthy();
+
     fireEvent.click(remove);
+    dialog = screen.getByRole('dialog', { name: 'Удалить доску?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить доску' }));
     await waitFor(() => {
       expect(screen.queryByText(IN_ROOT.name)).toBeNull();
     });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('lists boards shared by colleagues with the owner and the access level', async () => {
@@ -214,12 +230,11 @@ describe('BoardsPage', () => {
       if (method === 'DELETE') return new Response(null, { status: 204 });
       return path === '/templates' ? Response.json([template]) : null;
     });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(withAuth(<BoardsPage view={{ view: 'templates' }} />, asMember));
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить шаблон Ретро команды' }));
-    expect(confirm).toHaveBeenCalledWith(
-      'Удалить шаблон «Ретро команды»? Доски, созданные по нему, останутся.',
-    );
+    const dialog = screen.getByRole('dialog', { name: 'Удалить шаблон?' });
+    expect(dialog.textContent).toContain('Доски, созданные по нему, останутся.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить шаблон' }));
     expect(await screen.findByText('Шаблонов пока нет.')).toBeTruthy();
   });
 
@@ -230,11 +245,17 @@ describe('BoardsPage', () => {
         ? Response.json([board('t', 'Ретро', { is_template: true })])
         : null;
     });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(withAuth(<BoardsPage view={{ view: 'templates' }} />, asMember));
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить шаблон Ретро' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Не удалось удалить шаблон «Ретро». Проверьте связь с сервером.',
+    const dialog = screen.getByRole('dialog', { name: 'Удалить шаблон?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить шаблон' }));
+    // Окно остаётся открытым с ошибкой: можно повторить или отменить.
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'Не удалось удалить шаблон. Проверьте связь с сервером.',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Удалить шаблон' })).toHaveProperty(
+      'disabled',
+      false,
     );
   });
 
