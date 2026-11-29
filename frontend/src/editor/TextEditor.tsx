@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { worldToScreen } from '../canvas/camera';
 import { arrowPath, labelAnchor } from '../model/geometry';
 import { shapeSpec } from '../model/shapes';
+import { fontStack, textStyleOf } from '../model/style';
 import {
   FONT_SIZE,
   LABEL_FONT_SIZE,
@@ -12,10 +13,18 @@ import {
   SECTION_PADDING,
   SMALL_FONT_SIZE,
   SMALL_LINE_HEIGHT,
+  TEXT_PADDING,
   estimateMeasure,
   wrapText,
 } from '../model/textLayout';
-import { type BoardElement, type Bounds, DEFAULT_STROKE, isArrow } from '../model/types';
+import {
+  type BoardElement,
+  type Bounds,
+  DEFAULT_STROKE,
+  type FontFamily,
+  type TextAlign,
+  isArrow,
+} from '../model/types';
 import type { Editor } from './Editor';
 import styles from './TextEditor.module.css';
 
@@ -25,7 +34,11 @@ interface Frame {
   fontSize: number;
   lineHeight: number;
   fontWeight?: number;
-  align: 'center' | 'left';
+  fontFamily: FontFamily;
+  italic: boolean;
+  align: TextAlign;
+  /** Цвет текста из документа. */
+  color: string;
   /** Отступ текста сверху; null — по центру по вертикали, как на холсте. */
   top: number | null;
   /** Одна строка: Enter завершает ввод. */
@@ -39,6 +52,8 @@ interface Frame {
 const base = {
   fontSize: FONT_SIZE,
   lineHeight: LINE_HEIGHT,
+  fontFamily: 'sans',
+  italic: false,
   align: 'center',
   top: null,
   singleLine: false,
@@ -57,26 +72,49 @@ function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
       box: { x: anchor.x - LABEL_MAX_WIDTH / 2, y: anchor.y - h / 2, w: LABEL_MAX_WIDTH, h },
       fontSize: LABEL_FONT_SIZE,
       lineHeight: LABEL_LINE_HEIGHT,
+      color: element.stroke,
       singleLine: true,
       opaque: true,
     };
   }
-  if (element.kind === 'path') return { ...base, box: element };
+  const color = element.stroke;
+  if (element.kind === 'path') return { ...base, color, box: element };
   const spec = shapeSpec(element.kind);
   const box = spec.textBox(element);
   const small = { fontSize: SMALL_FONT_SIZE, lineHeight: SMALL_LINE_HEIGHT };
   switch (spec.text) {
     case 'compartments':
-      return { ...base, ...small, box, align: 'left', top: SECTION_PADDING };
+      return { ...base, ...small, color, box, align: 'left', top: SECTION_PADDING };
     case 'title':
-      return { ...base, ...small, box, fontWeight: 600, align: 'left', singleLine: true };
+      return { ...base, ...small, color, box, fontWeight: 600, align: 'left', singleLine: true };
     case 'vertical':
-      return { ...base, ...small, box, fontWeight: 600, singleLine: true, vertical: true };
+      return { ...base, ...small, color, box, fontWeight: 600, singleLine: true, vertical: true };
     // У картинок и вложений текста нет, и поле для них не открывается (см. hasText).
     case 'none':
-    case 'center':
-      return { ...base, box };
+    case 'center': {
+      const style = textStyleOf(element);
+      return {
+        ...base,
+        box,
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+        fontWeight: style.bold ? 700 : undefined,
+        fontFamily: style.fontFamily,
+        italic: style.italic,
+        align: style.align,
+        color: style.color,
+      };
+    }
   }
+}
+
+/**
+ * Сколько строк займёт текст в поле: с переносами по ширине, как на холсте. Ширина строки
+ * оценивается без холста, как для подписей стрелок: поле ввода только ставит текст по высоте.
+ */
+function lineCount(text: string, frame: Frame, width: number): number {
+  const room = width - TEXT_PADDING * 2;
+  return Math.max(1, wrapText(estimateMeasure(frame.fontSize), text, room).length);
 }
 
 /** Поле ввода поверх фигуры или подписи стрелки, текст которой сейчас редактируется. */
@@ -97,7 +135,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   // Повёрнутое поле: до поворота его ширина — высота полосы, высота — её ширина.
   const [w, h] = frame.vertical ? [box.h, box.w] : [box.w, box.h];
   const center = worldToScreen(editor.camera, { x: box.x + box.w / 2, y: box.y + box.h / 2 });
-  const lines = Math.max(1, value.split('\n').length);
+  const lines = lineCount(value, frame, w);
 
   const style: CSSProperties = {
     left: center.x - (w * zoom) / 2,
@@ -106,12 +144,14 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     height: h * zoom,
     fontSize: frame.fontSize * zoom,
     fontWeight: frame.fontWeight,
+    fontStyle: frame.italic ? 'italic' : undefined,
+    fontFamily: fontStack(frame.fontFamily, 'inherit'),
     lineHeight: `${frame.lineHeight * zoom}px`,
     textAlign: frame.align,
     paddingTop: (frame.top ?? Math.max(0, (h - frame.lineHeight * lines) / 2)) * zoom,
     transform: frame.vertical ? 'rotate(-90deg)' : undefined,
     // Цвет по умолчанию берётся из темы, как на холсте.
-    color: element.stroke === DEFAULT_STROKE ? 'var(--shape-stroke)' : element.stroke,
+    color: frame.color === DEFAULT_STROKE ? 'var(--shape-stroke)' : frame.color,
     background: frame.opaque ? 'var(--canvas-bg)' : undefined,
   };
 

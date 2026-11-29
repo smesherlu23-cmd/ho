@@ -5,6 +5,7 @@ import {
   newBoard,
   openAs,
   openBoard,
+  serverContent,
   serverElements,
   share,
 } from './helpers';
@@ -78,4 +79,56 @@ test('a discussion is written right after placing its pin and seen by others', a
   }).toPass();
   await pin.click();
   await expect(bob.getByRole('list', { name: 'Комментарии' })).toContainText('Почему здесь кэш?');
+});
+
+test('shapes are copied with Ctrl+C and pasted with Ctrl+V, onto another board too', async ({
+  browser,
+}) => {
+  const alice = await openAs(browser, 'alice');
+  const first = await newBoard(alice, 'Откуда копируют');
+  const second = await newBoard(alice, 'Куда вставляют');
+  await openBoard(alice, first);
+  await drawRectangle(alice, SHAPE);
+  await expect.poll(() => serverElements(alice, first)).toBe(1);
+
+  await alice.keyboard.press('Control+c');
+  await alice.keyboard.press('Control+v');
+  await expect.poll(() => serverElements(alice, first)).toBe(2);
+
+  await openBoard(alice, second);
+  await alice.keyboard.press('Control+v');
+  await expect.poll(() => serverElements(alice, second)).toBe(1);
+
+  // Вставленная копия выделена: панель оформления меняет её цвет и линию у всех.
+  const panel = alice.getByRole('complementary', { name: 'Оформление' });
+  await panel
+    .getByRole('group', { name: 'Заливка' })
+    .getByRole('button', { name: 'Синий' })
+    .click();
+  await panel.getByRole('button', { name: 'Штрихпунктирная' }).click();
+  await expect
+    .poll(async () => (await serverContent(alice, second))[0])
+    .toMatchObject({ kind: 'rectangle', fill: '#d6e8fa', strokeStyle: 'dashDot' });
+});
+
+test('a board is deleted only after confirming in a dialog', async ({ browser }) => {
+  const alice = await openAs(browser, 'alice');
+  const name = `Удаляемая ${Date.now()}`;
+  const board = await newBoard(alice, name);
+  await alice.goto('/');
+  const remove = alice.getByRole('button', { name: `Удалить доску ${name}` });
+
+  await remove.click();
+  const dialog = alice.getByRole('dialog', { name: 'Удалить доску?' });
+  await expect(dialog).toContainText(`«${name}»`);
+  // В фокусе «Отмена»: Enter закрывает окно, доска остаётся.
+  await expect(dialog.getByRole('button', { name: 'Отмена' })).toBeFocused();
+  await alice.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  expect((await alice.request.get(`/api/boards/${board}`)).ok()).toBe(true);
+
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Удалить доску' }).click();
+  await expect(alice.getByRole('link', { name: new RegExp(name) })).toBeHidden();
+  expect((await alice.request.get(`/api/boards/${board}`)).status()).toBe(404);
 });

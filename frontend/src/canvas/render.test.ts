@@ -101,7 +101,7 @@ describe('renderBoard', () => {
       route: 'straight',
       startHead: 'none',
       endHead: 'arrow',
-      dashed: false,
+      strokeStyle: 'solid',
       text: '',
       start: { x: 0, y: 0, shapeId: 'a' },
       end: { x: 300, y: 300 },
@@ -154,7 +154,7 @@ describe('renderBoard', () => {
       route: 'elbow',
       startHead: 'none',
       endHead: 'arrow',
-      dashed: false,
+      strokeStyle: 'solid',
       text: '',
       start: { x: 0, y: 0 },
       end: { x: 100, y: 40 },
@@ -205,7 +205,7 @@ describe('renderBoard arrows', () => {
     route: 'straight',
     startHead: 'filledDiamond',
     endHead: 'triangle',
-    dashed: true,
+    strokeStyle: 'dashed',
     text: 'Заказ',
     start: { x: 0, y: 0 },
     end: { x: 200, y: 0 },
@@ -257,7 +257,7 @@ describe('renderBoard arrows', () => {
     ] as const;
     // Начало без наконечника, чтобы считать только концы.
     heads.forEach((head, i) => {
-      editor.doc.add({
+      const headed: ArrowElement = {
         ...arrow,
         id: head,
         text: '',
@@ -265,7 +265,8 @@ describe('renderBoard arrows', () => {
         endHead: head,
         start: { x: 0, y: i * 40 },
         end: { x: 200, y: i * 40 },
-      });
+      };
+      editor.doc.add(headed);
     });
     const { ctx, calls } = recordingContext();
     renderBoard(ctx, editor, frame);
@@ -370,5 +371,62 @@ describe('renderBoard files', () => {
       'Регламент.pdf',
       'PDF · 3 МБ',
     ]);
+  });
+});
+
+describe('renderScene styles', () => {
+  /** Значения свойства контекста в порядке присваивания. */
+  const assigned = (calls: Call[], prop: string) =>
+    calls.filter(([name]) => name === `set ${prop}`).map(([, value]) => value);
+
+  it('draws the line kind and width of shapes and arrows', () => {
+    const editor = new Editor();
+    editor.doc.add(shape('r', 0, 0, { strokeStyle: 'dotted', strokeWidth: 3 }));
+    editor.doc.add({
+      id: 'line',
+      kind: 'arrow',
+      page: 'main',
+      route: 'straight',
+      startHead: 'none',
+      endHead: 'none',
+      strokeStyle: 'dashDot',
+      text: '',
+      start: { x: 0, y: 200 },
+      end: { x: 200, y: 200 },
+      stroke: '#1971c2',
+      z: 2,
+    });
+    const { ctx, calls } = recordingContext();
+    renderScene(ctx, editor, frame);
+    const dashes = named(calls, 'setLineDash').map(([, dash]) => dash);
+    expect(dashes).toContainEqual([0, 8]);
+    expect(dashes).toContainEqual([10, 4, 0, 4]);
+    expect(assigned(calls, 'lineWidth')).toEqual(expect.arrayContaining([3, 1.5]));
+    expect(assigned(calls, 'strokeStyle')).toContain('#1971c2');
+  });
+
+  it('writes text with its size, font, weight, alignment and colour', () => {
+    const editor = new Editor();
+    editor.doc.add(
+      shape('r', 0, 0, {
+        w: 200,
+        text: 'Сервис',
+        fontSize: 24,
+        fontFamily: 'serif',
+        bold: true,
+        italic: true,
+        align: 'right',
+        textColor: '#2b8a3e',
+      }),
+    );
+    const { ctx, calls } = recordingContext();
+    renderScene(ctx, editor, frame);
+    expect(assigned(calls, 'font')).toContainEqual(
+      expect.stringMatching(/^italic 700 24px .*serif$/),
+    );
+    expect(assigned(calls, 'textAlign')).toContain('right');
+    expect(assigned(calls, 'fillStyle')).toContain('#2b8a3e');
+    // Справа с отступом 8 от края фигуры.
+    expect(named(calls, 'fillText')).toContainEqual(['fillText', 'Сервис', 192, 30]);
   });
 });

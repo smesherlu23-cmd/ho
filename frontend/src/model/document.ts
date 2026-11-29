@@ -462,7 +462,7 @@ export class BoardDocument {
     const source = this.page(id);
     const copies = cloneElements(source.list(), {
       page: copyId,
-      offset: 0,
+      offset: { x: 0, y: 0 },
       firstZ: this.nextZ(),
       lookup: (elementId) => source.get(elementId),
     });

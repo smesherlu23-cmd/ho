@@ -33,7 +33,7 @@ describe('parseElement', () => {
       route: 'elbow',
       startHead: 'none',
       endHead: 'arrow',
-      dashed: false,
+      strokeStyle: 'solid',
       text: '',
       stroke: '#000',
       z: 2,
@@ -91,11 +91,56 @@ describe('parseElement', () => {
       text: '',
       startHead: 'none',
       endHead: 'arrow',
-      dashed: false,
+      strokeStyle: 'solid',
     });
     expect(
       parseElement({ ...arrow, startHead: 'star', endHead: 'many', dashed: 'yes', text: 5 }),
-    ).toMatchObject({ startHead: 'none', endHead: 'many', dashed: false, text: '' });
+    ).toMatchObject({ startHead: 'none', endHead: 'many', strokeStyle: 'solid', text: '' });
+  });
+
+  it('keeps dashed arrows from before line styles dashed', () => {
+    const arrow = {
+      id: 'a1',
+      kind: 'arrow',
+      start: { x: 0, y: 0 },
+      end: { x: 10, y: 10 },
+      stroke: '#000',
+      z: 2,
+    };
+    expect(parseElement({ ...arrow, dashed: true })).toMatchObject({ strokeStyle: 'dashed' });
+    expect(parseElement({ ...arrow, dashed: true, strokeStyle: 'dotted' })).toMatchObject({
+      strokeStyle: 'dotted',
+    });
+    expect(parseElement({ ...arrow, strokeStyle: 'wavy', strokeWidth: 3 })).toMatchObject({
+      strokeStyle: 'solid',
+      strokeWidth: 3,
+    });
+    expect(parseElement({ ...arrow, strokeWidth: 500 })).not.toHaveProperty('strokeWidth');
+  });
+
+  it('reads the line and text format of a shape, ignoring broken fields', () => {
+    const format = {
+      strokeStyle: 'dashDot',
+      strokeWidth: 5,
+      fontSize: 24,
+      fontFamily: 'mono',
+      bold: true,
+      italic: false,
+      align: 'left',
+      textColor: '#1971c2',
+    };
+    expect(parseElement({ ...rectangle, ...format })).toEqual({ ...rectangle, ...format });
+    const broken = {
+      strokeStyle: 'zigzag',
+      strokeWidth: -1,
+      fontSize: 1000,
+      fontFamily: 'Comic Sans',
+      bold: 'yes',
+      italic: 1,
+      align: 'justify',
+      textColor: 7,
+    };
+    expect(parseElement({ ...rectangle, ...broken })).toEqual(rectangle);
   });
 
   it.each([

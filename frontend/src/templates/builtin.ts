@@ -113,7 +113,7 @@ function sequence(t: TemplateBuilder): void {
   const web = lifeline(240, 'Веб-приложение');
   const api = lifeline(480, 'API');
   const db = lifeline(720, 'База данных');
-  const reply = { dashed: true, endHead: 'open' } as const;
+  const reply = { strokeStyle: 'dashed', endHead: 'open' } as const;
   t.arrow(user, web, { y: 100, text: 'Нажимает «Оплатить»' });
   t.arrow(web, api, { y: 160, text: 'POST /orders' });
   t.arrow(api, db, { y: 220, text: 'Сохраняет заказ' });

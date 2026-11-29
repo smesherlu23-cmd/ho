@@ -105,8 +105,6 @@ describe('Editor', () => {
     editor.setArrowStyle({ route: 'elbow' });
     editor.setTool('arrow');
     drag(editor, [0, 0], [200, 100]);
-    // Новая стрелка остаётся выделенной: снимаем выделение, чтобы не переключить и её.
-    editor.select([]);
     editor.setArrowStyle({ route: 'straight' });
     editor.setTool('arrow');
     drag(editor, [0, 300], [200, 400]);
@@ -115,32 +113,96 @@ describe('Editor', () => {
     expect(straight.route).toBe('straight');
 
     editor.select([elbow.id, straight.id]);
-    expect(editor.getState().selectionArrowStyle).toMatchObject({ route: null, endHead: 'arrow' });
-    editor.setArrowStyle({ route: 'elbow' });
+    expect(editor.getState().selectionStyle).toMatchObject({ route: null, endHead: 'arrow' });
+    editor.setStyle({ route: 'elbow' });
     expect(arrows(editor.doc).map((a) => a.route)).toEqual(['elbow', 'elbow']);
-    expect(editor.getState().selectionArrowStyle?.route).toBe('elbow');
+    expect(editor.getState().selectionStyle?.route).toBe('elbow');
     editor.undo();
     expect(arrows(editor.doc).map((a) => a.route)).toEqual(['elbow', 'straight']);
 
     editor.select([]);
-    expect(editor.getState().selectionArrowStyle).toBeNull();
+    expect(editor.getState().selectionStyle).toBeNull();
   });
 
-  it('draws new arrows with the chosen heads and dash, and restyles selected ones', () => {
+  it('draws new arrows with the chosen heads and line, and remembers a restyle of selected ones', () => {
     const editor = new Editor();
-    editor.setArrowStyle({ startHead: 'diamond', endHead: 'open', dashed: true });
+    editor.setArrowStyle({ startHead: 'diamond', endHead: 'open', strokeStyle: 'dashDot' });
     editor.setTool('arrow');
     drag(editor, [0, 0], [200, 0]);
     const arrow = defined(arrows(editor.doc)[0]);
-    expect(arrow).toMatchObject({ startHead: 'diamond', endHead: 'open', dashed: true, text: '' });
+    expect(arrow).toMatchObject({
+      startHead: 'diamond',
+      endHead: 'open',
+      strokeStyle: 'dashDot',
+      text: '',
+    });
 
-    const before = editor.getState().selectionArrowStyle;
+    const before = editor.getState().selectionStyle;
     editor.pointerMove({ x: 5, y: 5 });
-    // Пока вид выделенных стрелок тот же, состояние отдаёт тот же объект.
-    expect(editor.getState().selectionArrowStyle).toBe(before);
-    editor.setArrowStyle({ endHead: 'triangle' });
-    expect(editor.doc.get(arrow.id)).toMatchObject({ endHead: 'triangle', startHead: 'diamond' });
-    expect(editor.arrowStyle).toMatchObject({ endHead: 'triangle', dashed: true });
+    // Пока оформление выделенного то же, состояние отдаёт тот же объект.
+    expect(editor.getState().selectionStyle).toBe(before);
+    editor.setStyle({ endHead: 'triangle', strokeWidth: 3 });
+    expect(editor.doc.get(arrow.id)).toMatchObject({
+      endHead: 'triangle',
+      startHead: 'diamond',
+      strokeWidth: 3,
+    });
+    expect(editor.arrowStyle).toMatchObject({ endHead: 'triangle', strokeStyle: 'dashDot' });
+  });
+
+  it('draws simple lines without heads, keeping the heads chosen for arrows', () => {
+    const editor = new Editor();
+    editor.setArrowStyle({ strokeStyle: 'dotted', route: 'elbow' });
+    expect(editor.keyDown({ key: 'l', code: 'KeyL' })).toBe(true);
+    expect(editor.tool).toBe('line');
+    drag(editor, [0, 0], [200, 80]);
+    expect(defined(arrows(editor.doc)[0])).toMatchObject({
+      startHead: 'none',
+      endHead: 'none',
+      strokeStyle: 'dotted',
+      route: 'elbow',
+    });
+    expect(editor.tool).toBe('select');
+    expect(editor.arrowStyle.endHead).toBe('arrow');
+  });
+
+  it('restyles each selected element only with what it has, in one undo step', () => {
+    const editor = new Editor();
+    editor.setTool('rectangle');
+    drag(editor, [0, 0], [100, 100]);
+    editor.setTool('arrow');
+    drag(editor, [300, 0], [400, 0]);
+    const rect = defined(shapes(editor.doc)[0]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    editor.select([rect.id, arrow.id]);
+
+    const style = editor.getState().selectionStyle;
+    expect(style).toMatchObject({ stroke: DEFAULT_STROKE, fill: DEFAULT_FILL, fontSize: 16 });
+    expect(style?.route).toBe('straight');
+    editor.setStyle({ fill: '#d6e8fa', stroke: '#1971c2', bold: true, endHead: 'open' });
+    expect(editor.doc.get(rect.id)).toMatchObject({
+      fill: '#d6e8fa',
+      stroke: '#1971c2',
+      bold: true,
+    });
+    expect(editor.doc.get(arrow.id)).toMatchObject({ stroke: '#1971c2', endHead: 'open' });
+    expect(editor.doc.get(arrow.id)).not.toHaveProperty('fill');
+    expect(editor.doc.get(arrow.id)).not.toHaveProperty('bold');
+
+    editor.undo();
+    expect(editor.doc.get(rect.id)).toMatchObject({ fill: DEFAULT_FILL, stroke: DEFAULT_STROKE });
+    expect(editor.doc.get(arrow.id)).toMatchObject({ stroke: DEFAULT_STROKE, endHead: 'arrow' });
+  });
+
+  it('does not restyle anything for a viewer', () => {
+    const editor = new Editor();
+    editor.setTool('rectangle');
+    drag(editor, [0, 0], [100, 100]);
+    const rect = defined(shapes(editor.doc)[0]);
+    editor.select([rect.id]);
+    editor.setReadOnly(true);
+    editor.setStyle({ fill: '#d6e8fa' });
+    expect(editor.doc.get(rect.id)).toMatchObject({ fill: DEFAULT_FILL });
   });
 
   it('edits the label of an arrow on double click', () => {
@@ -570,7 +632,9 @@ describe('Editor in read-only mode', () => {
     expect(editor.editingId).toBeNull();
     editor.deleteSelection();
     editor.duplicateSelection();
-    editor.setArrowStyle({ route: 'elbow' });
+    editor.setStyle({ route: 'elbow' });
+    expect(editor.cutSelection()).toBeNull();
+    expect(editor.paste()).toBe(false);
     editor.undo();
     expect(editor.keyDown({ key: 'Delete' })).toBe(true);
     expect(editor.doc.list()).toEqual(before);

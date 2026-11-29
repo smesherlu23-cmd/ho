@@ -6,11 +6,22 @@ import {
   type Bounds,
   DEFAULT_ARROW_STYLE,
   DEFAULT_PAGE,
+  FONT_FAMILIES,
   type FileRef,
+  type FontFamily,
+  type LineFormat,
+  MAX_FONT_SIZE,
+  MAX_STROKE_WIDTH,
+  MIN_FONT_SIZE,
   type Page,
   type Point,
   SHAPE_KINDS,
+  STROKE_STYLES,
   type ShapeKind,
+  type StrokeStyle,
+  TEXT_ALIGNS,
+  type TextAlign,
+  type TextFormat,
 } from './types';
 
 /*
@@ -58,6 +69,52 @@ function isShapeKind(value: unknown): value is ShapeKind {
 
 function isArrowHead(value: unknown): value is ArrowHead {
   return ARROW_HEADS.some((head) => head === value);
+}
+
+/** Проверка, что значение — один из вариантов списка. */
+function oneOf<T extends string>(options: readonly T[]) {
+  return (value: unknown): value is T => options.some((option) => option === value);
+}
+
+const isStrokeStyle = oneOf<StrokeStyle>(STROKE_STYLES);
+const isFontFamily = oneOf<FontFamily>(FONT_FAMILIES);
+const isTextAlign = oneOf<TextAlign>(TEXT_ALIGNS);
+const isStrokeWidth = (value: unknown): value is number =>
+  isNumber(value) && value > 0 && value <= MAX_STROKE_WIDTH;
+const isFontSize = (value: unknown): value is number =>
+  isNumber(value) && value >= MIN_FONT_SIZE && value <= MAX_FONT_SIZE;
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+
+/*
+ * Необязательные поля оформления: в результат попадают только правильные. Неправильное поле
+ * от чужого клиента не портит элемент, а просто не действует.
+ */
+
+function parseLineFormat(value: Fields): LineFormat {
+  const format: LineFormat = {};
+  if (isStrokeStyle(value.strokeStyle)) format.strokeStyle = value.strokeStyle;
+  if (isStrokeWidth(value.strokeWidth)) format.strokeWidth = value.strokeWidth;
+  return format;
+}
+
+function parseTextFormat(value: Fields): TextFormat {
+  const format: TextFormat = {};
+  if (isFontSize(value.fontSize)) format.fontSize = value.fontSize;
+  if (isFontFamily(value.fontFamily)) format.fontFamily = value.fontFamily;
+  if (isBoolean(value.bold)) format.bold = value.bold;
+  if (isBoolean(value.italic)) format.italic = value.italic;
+  if (isTextAlign(value.align)) format.align = value.align;
+  if (isString(value.textColor)) format.textColor = value.textColor;
+  return format;
+}
+
+/**
+ * Начертание стрелки. До появления начертаний у стрелки был только признак dashed,
+ * и такие стрелки остаются штриховыми.
+ */
+function arrowStrokeStyle(value: Fields): StrokeStyle {
+  if (isStrokeStyle(value.strokeStyle)) return value.strokeStyle;
+  return value.dashed === true ? 'dashed' : DEFAULT_ARROW_STYLE.strokeStyle;
 }
 
 function isNumberArray(value: unknown): value is number[] {
@@ -109,7 +166,8 @@ export function parseElement(value: unknown): BoardElement | null {
       route: value.route === 'elbow' ? 'elbow' : 'straight',
       startHead: isArrowHead(value.startHead) ? value.startHead : defaults.startHead,
       endHead: isArrowHead(value.endHead) ? value.endHead : defaults.endHead,
-      dashed: value.dashed === true,
+      strokeStyle: arrowStrokeStyle(value),
+      ...(isStrokeWidth(value.strokeWidth) && { strokeWidth: value.strokeWidth }),
       stroke,
       z,
     };
@@ -119,7 +177,21 @@ export function parseElement(value: unknown): BoardElement | null {
     return null;
   }
   if (!isString(text) || !isString(fill)) return null;
-  const shape = { id, kind, page, x, y, w, h, text, fill, stroke, z };
+  const shape = {
+    id,
+    kind,
+    page,
+    x,
+    y,
+    w,
+    h,
+    text,
+    fill,
+    stroke,
+    z,
+    ...parseLineFormat(value),
+    ...parseTextFormat(value),
+  };
   if (kind === 'image' || kind === 'file') {
     // Картинка и вложение без файла ничего не показывают.
     const file = parseFileRef(value.file);

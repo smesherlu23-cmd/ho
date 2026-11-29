@@ -1,4 +1,4 @@
-import type { MixedArrowStyle, Tool } from '../editor/Editor';
+import type { Tool } from '../editor/Editor';
 import type { ArrowStyle } from '../model/types';
 import { ArrowStyleControls } from './ArrowStyleControls';
 import { type IconName, ToolIcon } from './ToolIcon';
@@ -23,6 +23,7 @@ const TOOLS: readonly ToolButtonSpec[] = [
   { id: 'triangle', label: 'Треугольник', key: 'Y' },
   { id: 'sticky', label: 'Стикер', key: 'S' },
   { id: 'arrow', label: 'Стрелка', key: 'A' },
+  { id: 'line', label: 'Линия', key: 'L' },
   { id: 'text', label: 'Текст', key: 'T' },
   COMMENT_TOOL,
 ];
@@ -60,7 +61,6 @@ export function Toolbar({
   smartDrawing,
   onSmartDrawingChange,
   arrowStyle,
-  selectionArrowStyle,
   onArrowStyleChange,
   shapesOpen,
   onShapesToggle,
@@ -72,10 +72,8 @@ export function Toolbar({
   onChange: (tool: Tool) => void;
   smartDrawing: boolean;
   onSmartDrawingChange: (enabled: boolean) => void;
-  /** Вид новых стрелок. */
+  /** Вид новых стрелок и линий. Выделенные меняет панель «Оформление». */
   arrowStyle: ArrowStyle;
-  /** Вид выделенных стрелок; если они выделены, переключатели меняют их. */
-  selectionArrowStyle: MixedArrowStyle | null;
   onArrowStyleChange: (patch: Partial<ArrowStyle>) => void;
   /** Открыта ли панель «Фигуры». */
   shapesOpen: boolean;
@@ -130,10 +128,10 @@ export function Toolbar({
           Умное рисование
         </label>
       )}
-      {(tool === 'arrow' || selectionArrowStyle !== null) && (
+      {(tool === 'arrow' || tool === 'line') && (
         <ArrowStyleControls
           style={arrowStyle}
-          selection={selectionArrowStyle}
+          heads={tool === 'arrow'}
           onChange={onArrowStyleChange}
         />
       )}

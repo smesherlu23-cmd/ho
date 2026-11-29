@@ -4,9 +4,12 @@ import { DEFAULT_ARROW_STYLE } from '../model/types';
 import { ArrowStyleControls } from './ArrowStyleControls';
 
 describe('ArrowStyleControls', () => {
-  it('picks a head for each end of new arrows', () => {
+  it('picks the route, a head for each end and the line of new arrows', () => {
     const onChange = vi.fn();
-    render(<ArrowStyleControls style={DEFAULT_ARROW_STYLE} selection={null} onChange={onChange} />);
+    render(<ArrowStyleControls style={DEFAULT_ARROW_STYLE} heads onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ломаная' }));
+    expect(onChange).toHaveBeenCalledWith({ route: 'elbow' });
 
     const end = screen.getByRole('button', { name: 'Конец стрелки: Стрелка' });
     fireEvent.click(end);
@@ -20,29 +23,22 @@ describe('ArrowStyleControls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Пустой ромб: агрегация' }));
     expect(onChange).toHaveBeenCalledWith({ startHead: 'diamond' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Пунктир' }));
-    expect(onChange).toHaveBeenCalledWith({ dashed: true });
+    const line = screen.getByRole('group', { name: 'Начертание линии' });
+    expect(
+      within(line)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Сплошная', 'Штриховая', 'Пунктирная', 'Штрихпунктирная']);
+    expect(
+      within(line).getByRole('button', { name: 'Сплошная' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(line).getByRole('button', { name: 'Штрихпунктирная' }));
+    expect(onChange).toHaveBeenCalledWith({ strokeStyle: 'dashDot' });
   });
 
-  it('shows the style of the selected arrows, marking nothing where they differ', () => {
-    render(
-      <ArrowStyleControls
-        style={DEFAULT_ARROW_STYLE}
-        selection={{ route: 'elbow', startHead: null, endHead: 'open', dashed: null }}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.getByRole('button', { name: 'Ломаная' }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(screen.getByRole('button', { name: 'Начало стрелки: разные' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Пунктир' }).getAttribute('aria-pressed')).toBe(
-      'false',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Начало стрелки: разные' }));
-    const pressed = within(screen.getByRole('group', { name: 'Начало стрелки' }))
-      .getAllByRole('button')
-      .filter((button) => button.getAttribute('aria-pressed') === 'true');
-    expect(pressed).toEqual([]);
+  it('has no heads for a simple line', () => {
+    render(<ArrowStyleControls style={DEFAULT_ARROW_STYLE} heads={false} onChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Конец стрелки/ })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Начертание линии' })).toBeTruthy();
   });
 });

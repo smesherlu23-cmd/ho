@@ -22,6 +22,7 @@ const TOOL_KEYS: Partial<Record<string, Tool>> = {
   KeyY: 'triangle',
   KeyS: 'sticky',
   KeyA: 'arrow',
+  KeyL: 'line',
   KeyT: 'text',
   KeyC: 'comment',
 };

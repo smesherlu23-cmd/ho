@@ -73,13 +73,24 @@ export async function drawRectangle(page: Page, box: Box): Promise<void> {
   await page.mouse.up();
 }
 
-/** Сколько элементов на доске по данным сервера. */
-export async function serverElements(page: Page, boardId: string): Promise<number> {
+/** Элементы доски по данным сервера: поля каждого элемента как есть. */
+export async function serverContent(
+  page: Page,
+  boardId: string,
+): Promise<Record<string, unknown>[]> {
   const response = await page.request.get(`/api/boards/${boardId}/content`);
   expect(response.ok()).toBe(true);
   const doc = new Y.Doc();
   Y.applyUpdate(doc, await response.body());
-  return doc.getMap('elements').size;
+  const elements: unknown = doc.getMap('elements').toJSON();
+  return typeof elements === 'object' && elements !== null
+    ? Object.values(elements as Record<string, Record<string, unknown>>)
+    : [];
+}
+
+/** Сколько элементов на доске по данным сервера. */
+export async function serverElements(page: Page, boardId: string): Promise<number> {
+  return (await serverContent(page, boardId)).length;
 }
 
 /**

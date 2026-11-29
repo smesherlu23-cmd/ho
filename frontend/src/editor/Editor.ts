@@ -17,12 +17,14 @@ import {
   contentBounds,
   distance,
   elementBounds,
+  intersects,
   normalizeBounds,
   resolveArrow,
 } from '../model/geometry';
 import { newId } from '../model/ids';
 import { bindTargetAt, elementAt, hasText } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
+import { STYLE_KEYS, type StyleKey, type StyleProps, styleOf, stylePatchFor } from '../model/style';
 import {
   type ArrowElement,
   type ArrowEnd,
@@ -33,6 +35,7 @@ import {
   DEFAULT_PAGE,
   DEFAULT_STROKE,
   type FileRef,
+  LINE_HEADS,
   type Point,
   type ShapeElement,
   isArrow,
@@ -43,11 +46,16 @@ import { commitStroke } from './smartDrawing';
 
 /** Фигуры, которые рисуются протягиванием рамки: все из каталога, кроме файлов. */
 export type ShapeTool = ToolKind;
-/** comment ставит метку обсуждения: документ он не меняет, поэтому доступен и зрителю. */
-export type Tool = 'select' | 'pen' | 'arrow' | 'comment' | ShapeTool;
+/**
+ * line — простая линия, то есть стрелка без наконечников. comment ставит метку обсуждения:
+ * документ он не меняет, поэтому доступен и зрителю.
+ */
+export type Tool = 'select' | 'pen' | 'arrow' | 'line' | 'comment' | ShapeTool;
+
+const NON_SHAPE_TOOLS: ReadonlySet<Tool> = new Set(['select', 'pen', 'arrow', 'line', 'comment']);
 
 function isShapeTool(tool: Tool): tool is ShapeTool {
-  return tool !== 'select' && tool !== 'pen' && tool !== 'arrow' && tool !== 'comment';
+  return !NON_SHAPE_TOOLS.has(tool);
 }
 
 /** Куда поставили метку обсуждения: точка страницы и верхний элемент под ней, если он есть. */
@@ -69,10 +77,14 @@ export interface ShapePreset {
   size?: { w: number; h: number };
 }
 
-/** Вид выделенных стрелок. Поле равно null, если у выделенных стрелок оно разное. */
-export type MixedArrowStyle = { readonly [K in keyof ArrowStyle]: ArrowStyle[K] | null };
+/**
+ * Оформление выделенного. Поля нет, если такого свойства нет ни у одного выделенного
+ * элемента (например, заливки у стрелки), и оно равно null, если у элементов оно разное.
+ */
+export type MixedStyle = { readonly [K in StyleKey]?: StyleProps[K] | null };
 
-const ARROW_STYLE_KEYS = ['route', 'startHead', 'endHead', 'dashed'] as const;
+/** Свойства стрелок, которые запоминаются для следующих стрелок, когда их меняют у выделенных. */
+const ARROW_STYLE_KEYS = ['route', 'startHead', 'endHead', 'strokeStyle'] as const;
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -112,10 +124,10 @@ export interface EditorState {
   pageId: string;
   tool: Tool;
   smartDrawing: boolean;
-  /** Вид новых стрелок. */
+  /** Вид новых стрелок и линий. */
   arrowStyle: ArrowStyle;
-  /** Вид выделенных стрелок или null, если стрелок не выделено. */
-  selectionArrowStyle: MixedArrowStyle | null;
+  /** Оформление выделенного или null, если у выделенного оформлять нечего. */
+  selectionStyle: MixedStyle | null;
   selection: ReadonlySet<string>;
   editingId: string | null;
   camera: Camera;
@@ -141,7 +153,19 @@ export class Editor {
   /** Умное рисование: каждый штрих превращается в ровную фигуру, если он на неё похож. */
   smartDrawing = true;
   arrowStyle: ArrowStyle = DEFAULT_ARROW_STYLE;
-  private selectionStyleCache: MixedArrowStyle | null = null;
+  /**
+   * Оформление выделенного и то, из чего оно посчитано: выделение и снимок страницы
+   * неизменяемы, поэтому, пока ни то ни другое не сменилось, оно не пересчитывается.
+   */
+  private selectionStyleCache: {
+    selection: ReadonlySet<string>;
+    elements: readonly BoardElement[];
+    style: MixedStyle | null;
+  } | null = null;
+  /** Элементы, скопированные в этой вкладке: их вставляет пункт меню «Вставить». */
+  private clipboard: readonly BoardElement[] = [];
+  /** Что вставляли последним и сколько раз подряд: каждая следующая копия сдвигается дальше. */
+  private pasteSeries: { key: string; count: number } | null = null;
   /**
    * Только просмотр: можно выделять, смотреть и двигать камеру, но не менять документ.
    * Это удобство для зрителя, а не защита: правки зрителя отбрасывает сервер.
@@ -213,7 +237,7 @@ export class Editor {
       tool: this.tool,
       smartDrawing: this.smartDrawing,
       arrowStyle: this.arrowStyle,
-      selectionArrowStyle: this.selectionArrowStyle(),
+      selectionStyle: this.selectionStyle(),
       selection: this.selection,
       editingId: this.editingId,
       camera: this.camera,
@@ -277,41 +301,73 @@ export class Editor {
     this.emit();
   }
 
-  private selectedArrows(): ArrowElement[] {
-    return [...this.selection].map((id) => this.arrow(id)).filter((el) => el !== undefined);
+  private selectedElements(): BoardElement[] {
+    return [...this.selection].map(this.lookup).filter((el) => el !== undefined);
   }
 
-  selectionArrowStyle(): MixedArrowStyle | null {
-    const [first, ...rest] = this.selectedArrows();
-    if (!first) return null;
-    const common = <K extends keyof ArrowStyle>(key: K): ArrowStyle[K] | null =>
-      rest.every((arrow) => arrow[key] === first[key]) ? first[key] : null;
-    const style: MixedArrowStyle = {
-      route: common('route'),
-      startHead: common('startHead'),
-      endHead: common('endHead'),
-      dashed: common('dashed'),
-    };
-    // Пока вид не изменился, отдаётся тот же объект: панель не перерисовывается
-    // на каждое движение мыши.
+  /**
+   * Оформление выделенного: общее значение каждого свойства или null, если оно разное.
+   * Пока оно не изменилось, отдаётся тот же объект: панель не перерисовывается
+   * на каждое движение мыши.
+   */
+  selectionStyle(): MixedStyle | null {
+    const elements = this.page.list();
     const cached = this.selectionStyleCache;
-    if (cached && ARROW_STYLE_KEYS.every((key) => cached[key] === style[key])) return cached;
-    this.selectionStyleCache = style;
+    if (cached?.selection === this.selection && cached.elements === elements) return cached.style;
+    const style = this.computeSelectionStyle(cached?.style ?? null);
+    this.selectionStyleCache = { selection: this.selection, elements, style };
     return style;
   }
 
-  /** Меняет вид новых стрелок и выделенных. Выделенные меняются одним шагом отмены. */
-  setArrowStyle(patch: Partial<ArrowStyle>): void {
+  /** Оформление выделенного заново; previous возвращается, если оно не изменилось. */
+  private computeSelectionStyle(previous: MixedStyle | null): MixedStyle | null {
+    const styles = this.selectedElements().map(styleOf);
+    const style: { [K in StyleKey]?: StyleProps[K] | null } = {};
+    for (const key of STYLE_KEYS) {
+      const values = styles.filter((own) => key in own).map((own) => own[key]);
+      if (values.length === 0) continue;
+      const [first] = values;
+      Object.assign(style, { [key]: values.every((v) => v === first) ? first : null });
+    }
+    const keys = Object.keys(style);
+    if (keys.length === 0) return null;
+    const same =
+      previous !== null &&
+      Object.keys(previous).length === keys.length &&
+      STYLE_KEYS.every((key) => previous[key] === style[key]);
+    return same ? previous : style;
+  }
+
+  /**
+   * Меняет оформление выделенного одним шагом отмены. Каждому элементу достаётся только то,
+   * что у него есть: заливка не попадёт на стрелку, а размер шрифта — на картинку.
+   * Вид линии и наконечники выделенных стрелок запоминаются и для следующих стрелок.
+   */
+  setStyle(patch: Partial<StyleProps>): void {
     if (this.readOnly) return;
-    this.arrowStyle = { ...this.arrowStyle, ...patch };
-    const arrows = this.selectedArrows();
-    if (arrows.length > 0) {
+    const changes = this.selectedElements()
+      .map((el) => ({ el, change: stylePatchFor(el, patch) }))
+      .filter((item) => item.change !== null);
+    if (changes.some(({ el }) => isArrow(el))) {
+      const remembered: Partial<ArrowStyle> = {};
+      for (const key of ARROW_STYLE_KEYS) {
+        if (patch[key] !== undefined) Object.assign(remembered, { [key]: patch[key] });
+      }
+      this.arrowStyle = { ...this.arrowStyle, ...remembered };
+    }
+    if (changes.length > 0) {
       this.doc.stopCapturing();
       this.doc.transact(() => {
-        for (const arrow of arrows) this.doc.update(arrow.id, patch);
+        for (const { el, change } of changes) if (change) this.doc.update(el.id, change);
       });
       this.doc.stopCapturing();
     }
+    this.emit();
+  }
+
+  /** Меняет вид новых стрелок и линий. */
+  setArrowStyle(patch: Partial<ArrowStyle>): void {
+    this.arrowStyle = { ...this.arrowStyle, ...patch };
     this.emit();
   }
 
@@ -513,7 +569,7 @@ export class Editor {
 
     const { tool } = this;
     if (tool === 'pen') this.beginStroke(world);
-    else if (tool === 'arrow') this.beginArrow(world);
+    else if (tool === 'arrow' || tool === 'line') this.beginArrow(world);
     else if (tool === 'select') this.beginSelect(world, input.shift ?? false);
     else if (tool === 'comment') this.interaction = { type: 'comment', at: world };
     else if (isShapeTool(tool)) this.beginCreate(tool, world);
@@ -567,6 +623,7 @@ export class Editor {
       end: { x: world.x, y: world.y },
       text: '',
       ...this.arrowStyle,
+      ...(this.tool === 'line' && LINE_HEADS),
       stroke: DEFAULT_STROKE,
       z: this.doc.nextZ(),
     });
@@ -913,19 +970,91 @@ export class Editor {
 
   duplicateSelection(): void {
     if (this.readOnly) return;
-    const originals = [...this.selection].map(this.lookup).filter((el) => el !== undefined);
-    if (originals.length === 0) return;
-    const copies = cloneElements(originals, {
+    const originals = this.selectedElements();
+    this.add(
+      cloneElements(originals, {
+        page: this.pageId,
+        offset: { x: DUPLICATE_OFFSET, y: DUPLICATE_OFFSET },
+        firstZ: this.doc.nextZ(),
+        lookup: this.lookup,
+      }),
+    );
+  }
+
+  /**
+   * Копирует выделенное и возвращает копию для системного буфера обмена; null — копировать
+   * нечего. Копия не зависит от доски: у неё свои id, а концы стрелок, привязанные к
+   * невыделенным фигурам, становятся свободными там, где они видны. Зритель тоже может
+   * копировать: например, чтобы перенести часть чужой схемы на свою доску.
+   */
+  copySelection(): readonly BoardElement[] | null {
+    const originals = this.selectedElements();
+    if (originals.length === 0) return null;
+    this.clipboard = cloneElements(originals, {
       page: this.pageId,
-      offset: DUPLICATE_OFFSET,
-      firstZ: this.doc.nextZ(),
+      offset: { x: 0, y: 0 },
+      firstZ: 0,
       lookup: this.lookup,
     });
+    this.emit();
+    return this.clipboard;
+  }
+
+  /** Копирует и удаляет выделенное. Возвращает то же, что copySelection. */
+  cutSelection(): readonly BoardElement[] | null {
+    if (this.readOnly) return null;
+    const copied = this.copySelection();
+    if (copied) this.deleteSelection();
+    return copied;
+  }
+
+  /** Есть ли что вставить пунктом меню: что-то скопировано в этой вкладке. */
+  get canPaste(): boolean {
+    return !this.readOnly && this.clipboard.length > 0;
+  }
+
+  /**
+   * Вставляет скопированные элементы на открытую страницу одним шагом отмены и выделяет их.
+   * Со screen копия встаёт серединой в эту точку холста (вставка из контекстного меню).
+   * Иначе, если место, откуда копировали, видно, копия встаёт рядом со сдвигом, и каждая
+   * следующая вставка того же сдвигается дальше; если не видно — в середину окна.
+   * Без elements вставляет скопированное в этой вкладке.
+   */
+  paste({
+    elements = this.clipboard,
+    screen,
+  }: { elements?: readonly BoardElement[]; screen?: Point } = {}): boolean {
+    const [first] = elements;
+    if (this.readOnly || !first) return false;
+    const byId = new Map(elements.map((el) => [el.id, el]));
+    const lookup = (id: string) => byId.get(id);
+    const bounds = contentBounds(elements, lookup);
+    if (!bounds) return false;
+    const count = this.pasteSeries?.key === first.id ? this.pasteSeries.count + 1 : 1;
+    this.pasteSeries = { key: first.id, count };
+    const area = this.visibleArea();
+    const target = screen
+      ? this.toWorld(screen)
+      : area && !intersects(area, bounds)
+        ? this.viewportCenter()
+        : null;
+    const offset: Point = target
+      ? { x: target.x - bounds.x - bounds.w / 2, y: target.y - bounds.y - bounds.h / 2 }
+      : { x: DUPLICATE_OFFSET * count, y: DUPLICATE_OFFSET * count };
+    const firstZ = this.doc.nextZ();
+    this.add(cloneElements(elements, { page: this.pageId, offset, firstZ, lookup }));
+    return true;
+  }
+
+  /** Добавляет копии одним шагом отмены и выделяет их. */
+  private add(copies: readonly BoardElement[]): void {
+    if (copies.length === 0) return;
     this.doc.stopCapturing();
     this.doc.transact(() => {
       for (const copy of copies) this.doc.add(copy);
     });
     this.doc.stopCapturing();
+    this.tool = 'select';
     this.selection = new Set(copies.map((el) => el.id));
     this.emit();
   }

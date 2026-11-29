@@ -1,13 +1,13 @@
 import { type ElementLookup, resolveArrow } from './geometry';
 import { newId } from './ids';
-import type { ArrowEnd, BoardElement } from './types';
+import type { ArrowEnd, BoardElement, Point } from './types';
 import { isArrow } from './types';
 
 export interface CloneOptions {
   /** Страница, на которую встанут копии. */
   page: string;
-  /** Сдвиг копий по обеим осям в мировых единицах. */
-  offset: number;
+  /** Сдвиг копий в мировых единицах. */
+  offset: Point;
   /** z нижней копии. Остальные идут следом в прежнем порядке. */
   firstZ: number;
   /** Где искать фигуры, к которым привязаны стрелки. */
@@ -26,7 +26,7 @@ export function cloneElements(
   const ordered = [...elements].sort((a, b) => a.z - b.z);
   // Новые id выдаются заранее, чтобы копии стрелок цеплялись за копии фигур.
   const copyIds = new Map(ordered.map((el) => [el.id, newId()]));
-  const shift = (x: number, y: number) => ({ x: x + offset, y: y + offset });
+  const shift = (x: number, y: number) => ({ x: x + offset.x, y: y + offset.y });
 
   return ordered.map((el, index): BoardElement => {
     const id = copyIds.get(el.id) ?? newId();

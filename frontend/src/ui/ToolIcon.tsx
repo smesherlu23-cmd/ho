@@ -5,6 +5,7 @@ export type IconName =
   | 'select'
   | 'pen'
   | 'arrow'
+  | 'line'
   | 'rectangle'
   | 'rounded'
   | 'ellipse'
@@ -32,6 +33,7 @@ const ICONS: Record<IconName, ReactNode> = {
   triangle: <path d="M10 3.5l7 13H3z" />,
   sticky: <path d="M4 4h12v8l-4 4H4zM16 12h-4v4" />,
   arrow: <path d="M4 16L16 4M9 4h7v7" />,
+  line: <path d="M4 16L16 4" />,
   text: <path d="M5 5h10M10 5v11M7.5 16h5" />,
   comment: (
     <path d="M4 4h12a1 1 0 011 1v7.5a1 1 0 01-1 1H9.5L6 16.5v-3H4a1 1 0 01-1-1V5a1 1 0 011-1z" />

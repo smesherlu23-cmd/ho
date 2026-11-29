@@ -1,0 +1,198 @@
+import type { MixedStyle } from '../editor/Editor';
+import type { StyleProps } from '../model/style';
+import {
+  FONT_FAMILIES,
+  FONT_SIZES,
+  type FontFamily,
+  TEXT_ALIGNS,
+  type TextAlign,
+} from '../model/types';
+import { FILL_SWATCHES, STROKE_SWATCHES } from './palette';
+import {
+  ColorPicker,
+  HeadPicker,
+  RoutePicker,
+  Segmented,
+  StrokeStylePicker,
+  StrokeWidthPicker,
+  StyleSection,
+} from './StyleControls';
+import controls from './StyleControls.module.css';
+import styles from './StylePanel.module.css';
+
+const FONT_NAMES: Record<FontFamily, string> = {
+  sans: 'Без засечек',
+  serif: 'С засечками',
+  mono: 'Моноширинный',
+};
+
+const ALIGN_NAMES: Record<TextAlign, string> = {
+  left: 'По левому краю',
+  center: 'По центру',
+  right: 'По правому краю',
+};
+
+/** Иконка выравнивания: три строки, прижатые к краю или к середине. */
+function AlignIcon({ align }: { align: TextAlign }) {
+  const lines = [14, 10, 14];
+  const x = (w: number) => ({ left: 3, center: 10 - w / 2, right: 17 - w })[align];
+  return (
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      {lines.map((w, i) => (
+        <rect key={i} x={x(w)} y={5 + i * 4} width={w} height="1.6" rx="0.8" fill="currentColor" />
+      ))}
+    </svg>
+  );
+}
+
+const ALIGN_OPTIONS = TEXT_ALIGNS.map((align) => ({
+  id: align,
+  label: ALIGN_NAMES[align],
+  icon: <AlignIcon align={align} />,
+}));
+
+/** Включено ли свойство: у всех выделенных — да, у части — «разное» (null). */
+function toggleState(value: boolean | null | undefined): 'true' | 'false' | 'mixed' {
+  if (value === null) return 'mixed';
+  return value === true ? 'true' : 'false';
+}
+
+/**
+ * Панель «Оформление» выделенного: цвета, линия, наконечники стрелок и текст. Показывает
+ * только то, что есть у выделенных элементов; если у них значение разное, ничего не отмечено.
+ */
+export function StylePanel({
+  style,
+  onChange,
+}: {
+  style: MixedStyle;
+  onChange: (patch: Partial<StyleProps>) => void;
+}) {
+  const hasLine = style.strokeStyle !== undefined || style.strokeWidth !== undefined;
+  return (
+    <aside className={styles.panel} aria-label="Оформление">
+      {style.stroke !== undefined && (
+        <StyleSection title="Цвет линии">
+          <ColorPicker
+            label="Цвет линии"
+            swatches={STROKE_SWATCHES}
+            value={style.stroke}
+            onChange={(stroke) => onChange({ stroke })}
+          />
+        </StyleSection>
+      )}
+      {style.fill !== undefined && (
+        <StyleSection title="Заливка">
+          <ColorPicker
+            label="Заливка"
+            swatches={FILL_SWATCHES}
+            value={style.fill}
+            onChange={(fill) => onChange({ fill })}
+          />
+        </StyleSection>
+      )}
+      {hasLine && (
+        <StyleSection title="Линия">
+          {style.strokeStyle !== undefined && (
+            <StrokeStylePicker
+              value={style.strokeStyle}
+              onChange={(strokeStyle) => onChange({ strokeStyle })}
+            />
+          )}
+          {style.strokeWidth !== undefined && (
+            <StrokeWidthPicker
+              value={style.strokeWidth}
+              onChange={(strokeWidth) => onChange({ strokeWidth })}
+            />
+          )}
+        </StyleSection>
+      )}
+      {style.route !== undefined && (
+        <StyleSection title="Стрелка">
+          <RoutePicker value={style.route} onChange={(route) => onChange({ route })} />
+          <HeadPicker
+            side="start"
+            value={style.startHead ?? null}
+            onChange={(startHead) => onChange({ startHead })}
+          />
+          <HeadPicker
+            side="end"
+            value={style.endHead ?? null}
+            onChange={(endHead) => onChange({ endHead })}
+          />
+        </StyleSection>
+      )}
+      {style.fontSize !== undefined && (
+        <StyleSection title="Текст">
+          <select
+            className={controls.select}
+            aria-label="Шрифт"
+            value={style.fontFamily ?? ''}
+            onChange={(e) => {
+              const family = FONT_FAMILIES.find((f) => f === e.target.value);
+              if (family) onChange({ fontFamily: family });
+            }}
+          >
+            {style.fontFamily === null && <option value="">Разные</option>}
+            {FONT_FAMILIES.map((family) => (
+              <option key={family} value={family}>
+                {FONT_NAMES[family]}
+              </option>
+            ))}
+          </select>
+          <select
+            className={controls.select}
+            aria-label="Размер шрифта"
+            value={style.fontSize ?? ''}
+            onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+          >
+            {style.fontSize === null && <option value="">—</option>}
+            {/* Размер из чужого документа, которого нет в списке, тоже виден. */}
+            {style.fontSize !== null && !FONT_SIZES.some((size) => size === style.fontSize) && (
+              <option value={style.fontSize}>{style.fontSize}</option>
+            )}
+            {FONT_SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+          <div className={styles.toggles}>
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-label="Жирный"
+              title="Жирный"
+              aria-pressed={toggleState(style.bold)}
+              onClick={() => onChange({ bold: style.bold !== true })}
+            >
+              <b>Ж</b>
+            </button>
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-label="Курсив"
+              title="Курсив"
+              aria-pressed={toggleState(style.italic)}
+              onClick={() => onChange({ italic: style.italic !== true })}
+            >
+              <i>К</i>
+            </button>
+          </div>
+          <Segmented
+            label="Выравнивание"
+            options={ALIGN_OPTIONS}
+            value={style.align ?? null}
+            onChange={(align) => onChange({ align })}
+          />
+          <ColorPicker
+            label="Цвет текста"
+            swatches={STROKE_SWATCHES}
+            value={style.textColor ?? null}
+            onChange={(textColor) => onChange({ textColor })}
+          />
+        </StyleSection>
+      )}
+    </aside>
+  );
+}

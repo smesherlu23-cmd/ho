@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { Presence } from '../collab/presence';
+import {
+  CLIPBOARD_TYPE,
+  clipboardText,
+  decodeClipboard,
+  encodeClipboard,
+} from '../editor/clipboard';
 import type { Editor, Tool } from '../editor/Editor';
 import type { FileRef, Point } from '../model/types';
 import { modalDialogOpen } from '../ui/modal';
@@ -28,6 +34,11 @@ const hasFiles = (data: DataTransfer | null): data is DataTransfer =>
 
 export interface BoardProps {
   editor: Editor;
+  /**
+   * Доска, которую показывает холст. С ним выделенное копируется в буфер обмена (Ctrl+C,
+   * Ctrl+X) и вставляется из него (Ctrl+V), в том числе между вкладками и досками.
+   */
+  boardId?: string;
   presence?: Presence;
   /** Картинки файлов доски. Без них на месте картинок рисуются заглушки. */
   images?: ImageCache;
@@ -51,6 +62,7 @@ export interface BoardProps {
  */
 export function Board({
   editor,
+  boardId,
   presence,
   images,
   onOpenFile,
@@ -220,13 +232,37 @@ export function Board({
       const files = Array.from(e.dataTransfer.files);
       if (files.length > 0) insertFiles(files, screenToWorld(editor.camera, local(e)));
     };
-    // Снимок экрана из буфера обмена встаёт под указатель, а если он не над холстом — в середину.
+    /**
+     * Ctrl+C и Ctrl+X: выделенное уходит в буфер обмена своим типом данных и текстом фигур.
+     * Текст, выделенный на странице, браузер копирует сам.
+     */
+    const onCopy = (e: ClipboardEvent) => {
+      if (boardId === undefined || notForBoard(e) || !e.clipboardData) return;
+      if (document.getSelection()?.isCollapsed === false) return;
+      const copied = e.type === 'cut' ? editor.cutSelection() : editor.copySelection();
+      if (!copied) return;
+      e.preventDefault();
+      e.clipboardData.setData(CLIPBOARD_TYPE, encodeClipboard(copied, boardId));
+      e.clipboardData.setData('text/plain', clipboardText(copied));
+    };
+    /**
+     * Ctrl+V: элементы доски из буфера обмена, а если там файлы (например, снимок экрана) —
+     * они встают под указатель, а если он не над холстом — в середину окна. Если в буфере
+     * ни того ни другого, вставляется скопированное в этой вкладке, как пунктом меню.
+     */
     const onPaste = (e: ClipboardEvent) => {
       if (notForBoard(e)) return;
       const files = Array.from(e.clipboardData?.files ?? []);
-      if (files.length === 0) return;
-      e.preventDefault();
-      insertFiles(files, pointer ? screenToWorld(editor.camera, pointer) : editor.viewportCenter());
+      if (files.length > 0 && acceptsFiles) {
+        e.preventDefault();
+        const at = pointer ? screenToWorld(editor.camera, pointer) : editor.viewportCenter();
+        insertFiles(files, at);
+        return;
+      }
+      if (boardId === undefined) return;
+      const data = e.clipboardData?.getData(CLIPBOARD_TYPE);
+      const elements = data ? decodeClipboard(data, boardId) : null;
+      if (editor.paste(elements ? { elements } : {})) e.preventDefault();
     };
 
     const onKey = (e: KeyboardEvent) => {
@@ -269,7 +305,12 @@ export function Board({
     if (acceptsFiles) {
       canvas.addEventListener('dragover', onDragOver, { signal });
       canvas.addEventListener('drop', onDrop, { signal });
+    }
+    if (acceptsFiles || boardId !== undefined)
       window.addEventListener('paste', onPaste, { signal });
+    if (boardId !== undefined) {
+      window.addEventListener('copy', onCopy, { signal });
+      window.addEventListener('cut', onCopy, { signal });
     }
     window.addEventListener('keydown', onKey, { signal });
     window.addEventListener('keyup', onKey, { signal });
@@ -284,7 +325,7 @@ export function Board({
       unsubscribeImages?.();
       unsubscribeTheme();
     };
-  }, [editor, presence, images, acceptsFiles, hasMenu]);
+  }, [editor, boardId, presence, images, acceptsFiles, hasMenu]);
 
   // Два холста друг над другом: сцена внизу, курсоры и выделения сверху. События получает
   // верхний.

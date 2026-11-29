@@ -12,10 +12,18 @@ import {
 import { fileSummary } from '../model/files';
 import { type ShapeSpec, compartments, fileIconBox, shapeSpec } from '../model/shapes';
 import {
-  FONT_SIZE,
+  LINE_WIDTH,
+  type LineStyle,
+  arrowLine,
+  cssFont,
+  dashPattern,
+  headScale,
+  lineOf,
+  textStyleOf,
+} from '../model/style';
+import {
   LABEL_FONT_SIZE,
   LABEL_LINE_HEIGHT,
-  LINE_HEIGHT,
   SECTION_PADDING,
   SMALL_FONT_SIZE,
   SMALL_LINE_HEIGHT,
@@ -92,9 +100,8 @@ export function paint(color: string, theme: Theme): string {
   return color;
 }
 
-const LINE_WIDTH = 1.5;
-const BOLD_LINE_WIDTH = 3.5;
-const DASH = [6, 5];
+/** Штриховые линии, которые задуманы видом фигуры: линия жизни. */
+const DASH = dashPattern('dashed', LINE_WIDTH);
 const LABEL_RADIUS = 4;
 const FILE_SUMMARY_FONT_SIZE = 12;
 
@@ -108,12 +115,21 @@ export function polyline(ctx: CanvasRenderingContext2D, points: readonly Point[]
   for (const p of rest) ctx.lineTo(p.x, p.y);
 }
 
+/** Ставит толщину и штрих линии элемента. */
+function applyLine(ctx: CanvasRenderingContext2D, line: LineStyle): void {
+  ctx.lineWidth = line.strokeWidth;
+  ctx.setLineDash(dashPattern(line.strokeStyle, line.strokeWidth));
+}
+
 function drawPath(ctx: CanvasRenderingContext2D, el: ShapeElement, theme: Theme): void {
+  const line = lineOf(el);
+  if (!line) return;
   ctx.beginPath();
   polyline(ctx, pathPoints(el));
   ctx.strokeStyle = paint(el.stroke, theme);
-  ctx.lineWidth = 2;
+  applyLine(ctx, line);
   ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function drawShape(
@@ -147,10 +163,10 @@ function drawShape(
     ctx.fill();
     ctx.restore();
   }
-  if (spec.stroke !== 'none') {
+  const line = lineOf(el);
+  if (line) {
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = spec.stroke === 'bold' ? BOLD_LINE_WIDTH : LINE_WIDTH;
-    ctx.setLineDash(spec.dashed ? DASH : []);
+    applyLine(ctx, line);
     ctx.stroke();
     if (spec.details) {
       ctx.lineWidth = LINE_WIDTH;
@@ -252,13 +268,20 @@ function drawText(
     ctx.restore();
     return;
   }
-  ctx.font = `${FONT_SIZE}px ${theme.fontFamily}`;
-  ctx.textAlign = 'center';
+  const style = textStyleOf(el);
+  ctx.fillStyle = paint(style.color, theme);
+  ctx.font = cssFont(style, theme.fontFamily);
+  ctx.textAlign = style.align;
   ctx.textBaseline = 'middle';
   const lines = wrapText((t) => ctx.measureText(t).width, el.text, box.w - TEXT_PADDING * 2);
-  const top = box.y + box.h / 2 - ((lines.length - 1) * LINE_HEIGHT) / 2;
+  const top = box.y + box.h / 2 - ((lines.length - 1) * style.lineHeight) / 2;
+  const x = {
+    left: box.x + TEXT_PADDING,
+    center: box.x + box.w / 2,
+    right: box.x + box.w - TEXT_PADDING,
+  }[style.align];
   lines.forEach((line, i) => {
-    ctx.fillText(line, box.x + box.w / 2, top + i * LINE_HEIGHT);
+    ctx.fillText(line, x, top + i * style.lineHeight);
   });
 }
 
@@ -328,9 +351,9 @@ function lineEnd(points: readonly Point[]): LineEnd | null {
 }
 
 /** Отодвигает конец линии от острия на inset, чтобы линия не торчала из наконечника. */
-function inset({ tip, from }: LineEnd, head: ArrowHead): Point {
+function inset({ tip, from }: LineEnd, head: ArrowHead, scale: number): Point {
   const length = distance(from, tip);
-  const t = Math.min(HEAD_SHAPES[head].inset, length) / length;
+  const t = Math.min(HEAD_SHAPES[head].inset * scale, length) / length;
   return { x: tip.x + (from.x - tip.x) * t, y: tip.y + (from.y - tip.y) * t };
 }
 
@@ -346,16 +369,21 @@ function drawArrow(
   const start = lineEnd([...vertices].reverse());
   if (!end || !start) return;
   const color = paint(el.stroke, theme);
+  const line = arrowLine(el);
+  const scale = headScale(line.strokeWidth);
   ctx.strokeStyle = color;
-  ctx.lineWidth = LINE_WIDTH;
-  ctx.setLineDash(el.dashed ? DASH : []);
+  applyLine(ctx, line);
   ctx.beginPath();
-  polyline(ctx, [inset(start, el.startHead), ...vertices.slice(1, -1), inset(end, el.endHead)]);
+  polyline(ctx, [
+    inset(start, el.startHead, scale),
+    ...vertices.slice(1, -1),
+    inset(end, el.endHead, scale),
+  ]);
   ctx.stroke();
   ctx.setLineDash([]);
   const colors = { fill: color, background: theme.background };
-  drawHead(ctx, el.endHead, end.tip, end.angle, colors);
-  drawHead(ctx, el.startHead, start.tip, start.angle, colors);
+  drawHead(ctx, el.endHead, end.tip, end.angle, colors, scale);
+  drawHead(ctx, el.startHead, start.tip, start.angle, colors, scale);
   if (el.text && !editing) drawLabel(ctx, el.text, labelAnchor(path), color, theme);
 }
 

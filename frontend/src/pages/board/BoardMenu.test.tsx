@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Editor } from '../../editor/Editor';
 import { DEFAULT_FILL, DEFAULT_PAGE, DEFAULT_STROKE } from '../../model/types';
@@ -37,7 +37,10 @@ describe('BoardMenu', () => {
     const { editor, onClose, items } = setup();
     expect(items()).toEqual([
       'Изменить текстEnter',
+      'КопироватьCtrl+C',
+      'ВырезатьCtrl+X',
       'ДублироватьCtrl+D',
+      'ВставитьCtrl+V',
       'УдалитьDelete',
       'Показать выделенноеShift+2',
       'Выделить всёCtrl+A',
@@ -57,16 +60,37 @@ describe('BoardMenu', () => {
     expect(editor.page.list()).toHaveLength(3);
   });
 
-  it('offers only page actions on an empty spot', () => {
+  it('copies the selection and pastes it where the menu was opened', () => {
+    const { editor } = setup();
+    expect(screen.getByRole('menuitem', { name: /Вставить/ }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Копировать/ }));
+    expect(editor.canPaste).toBe(true);
+    cleanup();
+    render(<BoardMenu editor={editor} at={{ x: 400, y: 300 }} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Вставить/ }));
+    expect(editor.page.list()).toHaveLength(3);
+    expect(editor.singleSelected()).toMatchObject({ x: 350, y: 250 });
+  });
+
+  it('cuts the selection', () => {
+    const { editor } = setup();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Вырезать/ }));
+    expect(editor.page.get('a')).toBeUndefined();
+    expect(editor.canPaste).toBe(true);
+  });
+
+  it('offers only paste and page actions on an empty spot', () => {
     expect(setup({ selected: false }).items()).toEqual([
+      'ВставитьCtrl+V',
       'Выделить всёCtrl+A',
       'Показать всёShift+1',
     ]);
   });
 
-  it('does not let a viewer change the board', () => {
+  it('lets a viewer copy, but not change the board', () => {
     const { items } = setup({ readOnly: true });
     expect(items()).toEqual([
+      'КопироватьCtrl+C',
       'Показать выделенноеShift+2',
       'Выделить всёCtrl+A',
       'Показать всёShift+1',

@@ -87,12 +87,16 @@ export const ARROW_HEADS: readonly ArrowHead[] = [
   'zeroOrMany',
 ];
 
-/** Вид стрелки, который выбирают на панели: линия, наконечники и пунктир. */
+/** Начертание линии: сплошная, штриховая, пунктирная (точки) и штрихпунктирная. */
+export const STROKE_STYLES = ['solid', 'dashed', 'dotted', 'dashDot'] as const;
+export type StrokeStyle = (typeof STROKE_STYLES)[number];
+
+/** Вид стрелки, который выбирают на панели: линия, наконечники и начертание. */
 export interface ArrowStyle {
   route: ArrowRoute;
   startHead: ArrowHead;
   endHead: ArrowHead;
-  dashed: boolean;
+  strokeStyle: StrokeStyle;
 }
 
 /** Так выглядят новые стрелки и стрелки, нарисованные до появления наконечников. */
@@ -100,8 +104,50 @@ export const DEFAULT_ARROW_STYLE: ArrowStyle = Object.freeze({
   route: 'straight',
   startHead: 'none',
   endHead: 'arrow',
-  dashed: false,
+  strokeStyle: 'solid',
 });
+
+/** Простая линия — стрелка без наконечников. */
+export const LINE_HEADS = Object.freeze({ startHead: 'none', endHead: 'none' } as const);
+
+/** Толщины линии на панели, в мировых единицах. */
+export const STROKE_WIDTHS = [1.5, 3, 5] as const;
+/** Толщина, которую ещё принимаем от других участников: дальше линия закрывает всё вокруг. */
+export const MAX_STROKE_WIDTH = 16;
+
+/** Семейство шрифта текста: без засечек (шрифт интерфейса), с засечками и моноширинный. */
+export const FONT_FAMILIES = ['sans', 'serif', 'mono'] as const;
+export type FontFamily = (typeof FONT_FAMILIES)[number];
+
+export const TEXT_ALIGNS = ['left', 'center', 'right'] as const;
+export type TextAlign = (typeof TEXT_ALIGNS)[number];
+
+/** Размеры шрифта на панели. */
+export const FONT_SIZES = [12, 14, 16, 20, 24, 32, 48, 64] as const;
+/** Границы размера шрифта, который принимаем от других участников. */
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 160;
+
+/**
+ * Оформление текста фигуры. Поля необязательны: у фигур, нарисованных раньше, их нет,
+ * и текст выглядит как прежде (см. model/style.ts). Каждое поле хранится отдельно, поэтому
+ * один участник делает текст жирным, другой меняет размер, и оба изменения сохраняются.
+ */
+export interface TextFormat {
+  fontSize?: number;
+  fontFamily?: FontFamily;
+  bold?: boolean;
+  italic?: boolean;
+  align?: TextAlign;
+  /** Цвет текста. Если его нет, текст того же цвета, что и обводка. */
+  textColor?: string;
+}
+
+/** Линия контура или стрелки. Если полей нет, линия такая, как задумана для вида фигуры. */
+export interface LineFormat {
+  strokeStyle?: StrokeStyle;
+  strokeWidth?: number;
+}
 
 /** Страница, на которой лежат элементы, нарисованные до появления страниц. */
 export const DEFAULT_PAGE = 'main';
@@ -124,7 +170,7 @@ export interface FileRef {
   type: string;
 }
 
-export interface ShapeElement {
+export interface ShapeElement extends TextFormat, LineFormat {
   id: string;
   kind: ShapeKind;
   /** id страницы. У элементов, нарисованных до появления страниц, — DEFAULT_PAGE. */
@@ -157,6 +203,7 @@ export interface ArrowEnd {
 
 export interface ArrowElement extends ArrowStyle {
   id: string;
+  strokeWidth?: number;
   kind: 'arrow';
   page: string;
   start: ArrowEnd;
