@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { APP_NAME } from './Logo';
+
+/** Название приложения во вкладке браузера. */
+const APP_NAME = 'Whatever';
 
 /**
  * Заголовок вкладки браузера: «Схема сервисов — Whatever». По нему среди вкладок находят

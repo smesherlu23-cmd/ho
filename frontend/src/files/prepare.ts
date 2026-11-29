@@ -46,10 +46,44 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
   }
 }
 
+/** Часть картинки в её пикселях. */
+export interface Region {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Самый большой квадрат в середине картинки: из него делают значок. */
+export function centerSquare(width: number, height: number): Region {
+  const side = Math.min(width, height);
+  return { x: (width - side) / 2, y: (height - side) / 2, width: side, height: side };
+}
+
+/**
+ * Квадрат из середины картинки стороной side пикселей, в PNG. null — файл не открылся
+ * как картинка.
+ */
+export async function squarePicture(file: Blob, side: number): Promise<Blob | null> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return null;
+  }
+  try {
+    const square = centerSquare(bitmap.width, bitmap.height);
+    return await encode(bitmap, { width: side, height: side }, 'image/png', square);
+  } finally {
+    bitmap.close();
+  }
+}
+
 function encode(
   bitmap: ImageBitmap,
   size: { width: number; height: number },
   type: string,
+  region: Region = { x: 0, y: 0, width: bitmap.width, height: bitmap.height },
 ): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
@@ -57,7 +91,8 @@ function encode(
   const ctx = canvas.getContext('2d');
   if (!ctx) return Promise.reject(new Error('Браузер не дал нарисовать картинку'));
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+  const { x, y, width, height } = region;
+  ctx.drawImage(bitmap, x, y, width, height, 0, 0, size.width, size.height);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {

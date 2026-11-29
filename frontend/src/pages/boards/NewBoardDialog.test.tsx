@@ -16,6 +16,7 @@ function info(id: string, name: string, extra: Partial<BoardInfo> = {}): BoardIn
     folder_id: null,
     access: 'view',
     is_template: true,
+    icon: null,
     created_at: '2026-11-20T10:00:00Z',
     updated_at: '2026-11-20T10:00:00Z',
     ...extra,

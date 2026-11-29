@@ -26,6 +26,7 @@ function board(access: Access, isTemplate = false): BoardInfo {
     folder_id: null,
     access,
     is_template: isTemplate,
+    icon: null,
     created_at: '',
     updated_at: '',
   };

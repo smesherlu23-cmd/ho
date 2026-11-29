@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { type Access, api, type BoardInfo } from '../../api';
+import { BoardIconTile } from '../../boardIcons/BoardIconTile';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import controls from '../../ui/controls.module.css';
 import { Link } from '../../ui/Link';
@@ -13,7 +14,7 @@ export const ACCESS_TEXT: Record<Access, string> = {
   manage: 'управление',
 };
 
-/** Строка списка досок: название со ссылкой, подробности под ним и действия справа. */
+/** Строка списка досок: значок и название со ссылкой, подробности под ним и действия справа. */
 export function BoardRow({
   board,
   details = [],
@@ -27,8 +28,11 @@ export function BoardRow({
   return (
     <li>
       <Link to={`/b/${board.id}`}>
-        <span className={styles.boardName}>{board.name}</span>
-        <span className={controls.muted}>{meta.join(' · ')}</span>
+        <BoardIconTile board={board} size={32} />
+        <span className={styles.boardText}>
+          <span className={styles.boardName}>{board.name}</span>
+          <span className={controls.muted}>{meta.join(' · ')}</span>
+        </span>
       </Link>
       {children}
     </li>

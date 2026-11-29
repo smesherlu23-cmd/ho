@@ -16,6 +16,13 @@ export interface Person {
   name: string;
 }
 
+/**
+ * Значок доски: символ из набора приложения на плитке цвета color (src/boardIcons)
+ * или картинка из файлов доски.
+ */
+export type BoardIcon =
+  { kind: 'symbol'; symbol: string; color: string } | { kind: 'photo'; file_id: string };
+
 export interface BoardInfo {
   id: string;
   name: string;
@@ -25,6 +32,8 @@ export interface BoardInfo {
   access: Access;
   /** Шаблон компании: его видят все и выбирают при создании доски. */
   is_template: boolean;
+  /** Без значка доска показывается первой буквой названия. */
+  icon: BoardIcon | null;
   created_at: string;
   updated_at: string;
 }
@@ -273,6 +282,9 @@ export const api = {
     }),
   renameBoard: (id: string, name: string) =>
     sendJson<BoardInfo>(`/boards/${id}`, { method: 'PATCH', body: { name } }),
+  /** null убирает значок. */
+  setBoardIcon: (id: string, icon: BoardIcon | null) =>
+    sendJson<BoardInfo>(`/boards/${id}`, { method: 'PATCH', body: { icon } }),
   /** null переносит доску из папки в корень. */
   moveBoard: (id: string, folderId: string | null) =>
     sendJson<BoardInfo>(`/boards/${id}`, { method: 'PATCH', body: { folder_id: folderId } }),

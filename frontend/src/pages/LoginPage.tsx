@@ -2,7 +2,6 @@ import { type SubmitEvent, useId, useState } from 'react';
 import { api, errorText, type User } from '../api';
 import { LOGIN_MAX_LENGTH, PASSWORD_MAX_LENGTH } from '../auth/accounts';
 import controls from '../ui/controls.module.css';
-import { Logo } from '../ui/Logo';
 import { useDocumentTitle } from '../ui/useDocumentTitle';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import styles from './LoginPage.module.css';
@@ -43,9 +42,7 @@ export function LoginPage({
         <ThemeToggle />
       </div>
       <form className={styles.card} aria-labelledby={titleId} onSubmit={(e) => void submit(e)}>
-        <span className={styles.logo}>
-          <Logo size={28} />
-        </span>
+        <span className={styles.logo}>Whatever</span>
         <h1 id={titleId}>Вход</h1>
         {notice && !error && <p className={controls.muted}>{notice}</p>}
         <label className={controls.field}>

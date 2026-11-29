@@ -65,13 +65,25 @@
   font-size: 13px;
 }
 
+/* Плитка папки размером со значок доски, чтобы названия в списке стояли ровно. */
+.folderTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-muted);
+}
+
 /* Значок папки нарисован рамками, чтобы следовать цвету темы без отдельных картинок. */
 .folderIcon {
   position: relative;
   display: inline-block;
   width: 16px;
   height: 12px;
-  margin-right: 8px;
+  margin-top: 3px;
   border: 1.5px solid currentColor;
   border-radius: 2px;
   vertical-align: -1px;

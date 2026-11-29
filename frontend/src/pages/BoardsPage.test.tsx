@@ -18,6 +18,7 @@ function board(id: string, name: string, extra: Partial<BoardInfo> = {}): BoardI
     folder_id: null,
     access: 'manage',
     is_template: false,
+    icon: null,
     created_at: '2026-11-20T10:00:00Z',
     updated_at: '2026-11-20T10:00:00Z',
     ...extra,
