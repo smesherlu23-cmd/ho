@@ -8,6 +8,7 @@ import { isOpen } from '../comments/threads';
 import { useNotificationStore } from '../notifications/context';
 import { boardPath, navigate } from '../router';
 import controls from '../ui/controls.module.css';
+import { useDocumentTitle } from '../ui/useDocumentTitle';
 import { useSnapshot } from '../ui/useSnapshot';
 import { versionPhrase } from '../versions/preview';
 import { VersionViewer } from '../versions/viewer';
@@ -65,6 +66,7 @@ export function BoardPage({
   const [exporting, setExporting] = useState(false);
   const [copying, setCopying] = useState(false);
   const board = useBoardInfo(boardId, user.id, status === 'connected');
+  useDocumentTitle(board.info?.name ?? null);
   const [panel, setPanel] = useState<Panel | null>(threadId === null ? null : 'discussion');
   const discussion = useDiscussion(session, boardId, threadId, panel, setPanel);
   const [viewer] = useState(
