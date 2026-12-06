@@ -9,6 +9,7 @@ import {
   visibleBounds,
   zoomAt,
 } from '../canvas/camera';
+import { visibleGridStep } from '../canvas/grid';
 import { cloneElements } from '../model/clone';
 import { BoardDocument, type ElementSource } from '../model/document';
 import {
@@ -115,7 +116,17 @@ type Interaction =
   | { type: 'none' }
   | { type: 'pan'; last: Point }
   /** carried — то, что лежит в перетаскиваемых контейнерах и едет вместе с ними. */
-  | { type: 'move'; last: Point; carried: ReadonlyMap<string, string> }
+  | {
+      type: 'move';
+      origin: Point;
+      current: Point;
+      anchor: Point;
+      applied: Point;
+      moved: boolean;
+      shiftClick: boolean;
+      deselectOnClick?: string;
+      carried: ReadonlyMap<string, string>;
+    }
   | { type: 'resize'; id: string; handle: Handle; start: Bounds; origin: Point }
   | { type: 'create'; id: string; origin: Point }
   | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean }
@@ -710,17 +721,26 @@ export class Editor {
     }
     const hit = this.elementAt(world);
     if (hit) {
-      if (shift) {
-        const next = new Set(this.selection);
-        if (next.has(hit.id)) next.delete(hit.id);
-        else next.add(hit.id);
-        this.selection = next;
-      } else if (!this.selection.has(hit.id)) {
-        this.selection = new Set([hit.id]);
+      const selected = this.selection.has(hit.id);
+      if (!selected) {
+        this.selection = shift ? new Set([...this.selection, hit.id]) : new Set([hit.id]);
       }
-      this.interaction = this.readOnly
-        ? { type: 'none' }
-        : { type: 'move', last: world, carried: this.carriedBySelection() };
+      if (this.readOnly) {
+        if (shift && selected) this.select([...this.selection].filter((id) => id !== hit.id));
+        this.interaction = { type: 'none' };
+      } else {
+        this.interaction = {
+          type: 'move',
+          origin: world,
+          current: world,
+          anchor: elementBounds(hit, this.lookup),
+          applied: { x: 0, y: 0 },
+          moved: false,
+          shiftClick: shift,
+          deselectOnClick: shift && selected ? hit.id : undefined,
+          carried: this.carriedBySelection(),
+        };
+      }
       this.emit();
       return;
     }
@@ -756,8 +776,8 @@ export class Editor {
         this.emit();
         return;
       case 'move':
-        this.moveSelection(world.x - it.last.x, world.y - it.last.y, it.carried);
-        it.last = world;
+        it.current = world;
+        this.updateMoveSnap(input.shift ?? false);
         return;
       case 'resize':
         this.resize(it, world, input.shift ?? false);
@@ -796,9 +816,32 @@ export class Editor {
     }
   }
 
+  /** Пересчитываем с начала жеста: Shift можно переключать даже на неподвижном указателе. */
+  updateMoveSnap(shift: boolean): void {
+    const it = this.interaction;
+    if (it.type !== 'move') return;
+    let dx = it.current.x - it.origin.x;
+    let dy = it.current.y - it.origin.y;
+    if (
+      !it.moved &&
+      ((dx === 0 && dy === 0) || (it.shiftClick && Math.hypot(dx, dy) * this.camera.zoom < 3))
+    )
+      return;
+    it.moved = true;
+    if (shift) {
+      const step = visibleGridStep(this.camera.zoom);
+      dx = Math.round((it.anchor.x + dx) / step) * step - it.anchor.x;
+      dy = Math.round((it.anchor.y + dy) / step) * step - it.anchor.y;
+    }
+    this.moveSelection(dx - it.applied.x, dy - it.applied.y, it.carried);
+    it.applied = { x: dx, y: dy };
+  }
+
   pointerUp(): void {
     const it = this.interaction;
     this.interaction = { type: 'none' };
+    if (it.type === 'move' && it.deselectOnClick && !it.moved)
+      this.selection = new Set([...this.selection].filter((id) => id !== it.deselectOnClick));
     if (it.type === 'create') this.finishCreate(it.id, it.origin);
     if (it.type === 'arrowEnd' && it.created) this.finishArrow(it.id);
     if (it.type === 'marquee') this.marquee = null;

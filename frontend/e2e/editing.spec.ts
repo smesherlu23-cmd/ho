@@ -44,6 +44,30 @@ test('shapes are deleted with the Delete key and from the context menu', async (
   await expect.poll(() => serverElements(alice, board)).toBe(1);
 });
 
+test('Shift toggles visible grid snapping during a drag without moving the pointer', async ({
+  browser,
+}) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Привязка к точкам');
+  await openBoard(page, board);
+  await drawRectangle(page, SHAPE);
+  await page.keyboard.press('KeyV');
+  const at = await onCanvas(page, SHAPE.x + 50, SHAPE.y + 50);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 31, at.y + 17);
+  const position = async () => (await serverContent(page, board)).map(({ x, y }) => [x, y]);
+  await expect.poll(position).toEqual([[331, 217]]);
+  await page.keyboard.down('Shift');
+  await expect.poll(position).toEqual([[336, 216]]);
+  await page.keyboard.up('Shift');
+  await expect.poll(position).toEqual([[331, 217]]);
+  await page.keyboard.down('Shift');
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect.poll(position).toEqual([[336, 216]]);
+});
+
 test('alignment controls group blocks without overlap and support undo', async ({ browser }) => {
   const alice = await openAs(browser, 'alice');
   const board = await newBoard(alice, 'Выравнивание');

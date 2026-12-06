@@ -267,6 +267,11 @@ export function Board({
 
     const onKey = (e: KeyboardEvent) => {
       if (notForBoard(e)) return;
+      if (e.key === 'Shift') {
+        flushMoves();
+        editor.updateMoveSnap(e.shiftKey);
+        return;
+      }
       if (e.code === 'Space') {
         editor.spaceHeld = e.type === 'keydown';
         requestOverlay();

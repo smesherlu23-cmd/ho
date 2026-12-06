@@ -35,6 +35,29 @@ function rectangle(id: string, x: number, y: number): ShapeElement {
 }
 
 describe('Editor', () => {
+  it('snaps a dragged group to visible dots at low zoom and preserves Shift-click', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('a', -73, 9));
+    editor.doc.add(rectangle('b', 140, 62));
+    editor.selectAll();
+    editor.setCamera({ x: 100, y: 30, zoom: 0.25 });
+    // 48 world units per visible dot at 25%. Grab the first block away from its corner.
+    const start = { x: 18, y: 20 };
+    editor.pointerDown(start, { shift: true });
+    editor.pointerMove({ x: 23, y: 27 }, { shift: true });
+    editor.pointerUp();
+    expect(editor.doc.get('a')).toMatchObject({ x: -48, y: 48 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 165, y: 101 });
+    editor.undo();
+    expect(editor.doc.get('a')).toMatchObject({ x: -73, y: 9 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 140, y: 62 });
+    editor.pointerDown(start, { shift: true });
+    editor.pointerMove({ x: 19, y: 21 }, { shift: true });
+    editor.pointerUp();
+    expect([...editor.selection]).toEqual(['b']);
+    expect(editor.doc.get('a')).toMatchObject({ x: -73, y: 9 });
+  });
+
   it('aligns connected blocks on a common edge without overlapping them', () => {
     const editor = new Editor();
     editor.doc.add({ ...rectangle('a', 0, 30), w: 80, h: 40 });

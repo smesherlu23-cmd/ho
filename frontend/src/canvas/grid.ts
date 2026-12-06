@@ -2,6 +2,13 @@ import { type Camera, screenToWorld } from './camera';
 
 export const GRID_STEP = 24;
 
+/** Шаг между видимыми точками в координатах доски. */
+export function visibleGridStep(zoom: number): number {
+  let step = GRID_STEP;
+  while (step * zoom < 12) step *= 2;
+  return step;
+}
+
 /** Рисует точечную сетку только в видимой области. */
 export function drawGrid(
   ctx: CanvasRenderingContext2D,
@@ -10,10 +17,7 @@ export function drawGrid(
   height: number,
   color: string,
 ): void {
-  // На мелком масштабе прореживаем сетку, чтобы точек не было слишком много.
-  let step = GRID_STEP;
-  while (step * camera.zoom < 12) step *= 2;
-
+  const step = visibleGridStep(camera.zoom);
   const topLeft = screenToWorld(camera, { x: 0, y: 0 });
   const bottomRight = screenToWorld(camera, { x: width, y: height });
   const startX = Math.floor(topLeft.x / step) * step;
