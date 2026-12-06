@@ -37,6 +37,7 @@ describe('BoardView text editing', () => {
       <BoardView userId="user-1" editor={editor} files={new BoardFiles('b1')} header={null} />,
     );
 
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Раздвигать при выравнивании' }));
     fireEvent.click(screen.getByRole('button', { name: 'Выровнять по левому краю' }));
     expect(shapes(editor.doc).map(({ x, y }) => ({ x, y }))).toEqual(
       original.map(({ y }) => ({ x: original[0]?.x, y })),

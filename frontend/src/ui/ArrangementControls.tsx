@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from 'react';
-import type { Arrangement } from '../editor/arrangement';
+import { useState, type KeyboardEvent } from 'react';
+import type { Arrangement, ArrangementOptions } from '../editor/arrangement';
+import { DEFAULT_GAP, validGap } from '../editor/arrangement';
 import { StyleSection } from './StyleControls';
 import styles from './StyleControls.module.css';
 
@@ -35,8 +36,14 @@ export function ArrangementControls({
   onArrange,
 }: {
   count: number;
-  onArrange: (command: Arrangement) => void;
+  onArrange: (command: Arrangement, options: ArrangementOptions) => void;
 }) {
+  const [spacing, setSpacing] = useState(String(DEFAULT_GAP));
+  const [avoidOverlap, setAvoidOverlap] = useState(true);
+  const gap = Number(spacing);
+  const valid = spacing.trim() !== '' && validGap(gap);
+  const apply = (command: Arrangement) =>
+    onArrange(command, { gap: valid ? gap : DEFAULT_GAP, avoidOverlap });
   return (
     <StyleSection title="Выравнивание объектов">
       <div
@@ -44,14 +51,43 @@ export function ArrangementControls({
         onKeyDown={keepButtonActivation}
         onKeyUp={keepButtonActivation}
       >
+        <label className={styles.spacing}>
+          Зазор, ед.
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={spacing}
+            aria-invalid={!valid}
+            onChange={(event) => setSpacing(event.target.value)}
+          />
+        </label>
         <div className={styles.arrangementRow}>
-          <button type="button" className={styles.layoutButton} onClick={() => onArrange('row')}>
+          <button
+            type="button"
+            disabled={!valid}
+            className={styles.layoutButton}
+            onClick={() => apply('row')}
+          >
             Собрать в ряд
           </button>
-          <button type="button" className={styles.layoutButton} onClick={() => onArrange('column')}>
+          <button
+            type="button"
+            disabled={!valid}
+            className={styles.layoutButton}
+            onClick={() => apply('column')}
+          >
             Собрать в колонку
           </button>
         </div>
+        <label className={styles.overlap}>
+          <input
+            type="checkbox"
+            checked={avoidOverlap}
+            onChange={(event) => setAvoidOverlap(event.target.checked)}
+          />
+          Раздвигать при выравнивании
+        </label>
         {GROUPS.map(({ title, options }) => (
           <div key={title} className={styles.arrangementGroup} role="group" aria-label={title}>
             <span className={styles.arrangementLabel}>{title}</span>
@@ -59,10 +95,11 @@ export function ArrangementControls({
               {options.map(({ command, text, label }) => (
                 <button
                   key={command}
+                  disabled={avoidOverlap && !valid}
                   type="button"
                   aria-label={label}
                   title={label}
-                  onClick={() => onArrange(command)}
+                  onClick={() => apply(command)}
                 >
                   {text}
                 </button>
@@ -77,7 +114,7 @@ export function ArrangementControls({
               type="button"
               aria-label="Распределить по горизонтали"
               disabled={count < 3}
-              onClick={() => onArrange('horizontalGap')}
+              onClick={() => apply('horizontalGap')}
             >
               По ряду
             </button>
@@ -85,7 +122,7 @@ export function ArrangementControls({
               type="button"
               aria-label="Распределить по вертикали"
               disabled={count < 3}
-              onClick={() => onArrange('verticalGap')}
+              onClick={() => apply('verticalGap')}
             >
               По колонке
             </button>

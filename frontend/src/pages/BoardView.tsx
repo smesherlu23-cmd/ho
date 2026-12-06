@@ -160,7 +160,7 @@ export function BoardView({
               onChange={(patch) => editor.setStyle(patch)}
               arrangement={{
                 count: state.arrangeableCount,
-                onArrange: (command) => editor.arrangeSelection(command),
+                onArrange: (command, options) => editor.arrangeSelection(command, options),
               }}
             />
           )}

@@ -61,17 +61,27 @@ test('alignment controls group blocks without overlap and support undo', async (
   const align = alice.getByRole('button', { name: 'Выровнять по левому краю' });
   await align.press('Space');
   await expect.poll(positions).toEqual([
-    [SHAPE.x, OTHER.y + OTHER.h + 32],
-    [SHAPE.x, OTHER.y],
+    [SHAPE.x, 266],
+    [SHAPE.x, 134],
   ]);
 
   await alice.keyboard.press('Control+z');
   await expect.poll(positions).toEqual(original);
 
-  await alice.getByRole('button', { name: 'Собрать в ряд' }).click();
+  await alice.getByRole('checkbox', { name: 'Раздвигать при выравнивании' }).uncheck();
+  await align.click();
   await expect.poll(positions).toEqual([
     [SHAPE.x, SHAPE.y],
-    [OTHER.x, OTHER.y + 10],
+    [SHAPE.x, OTHER.y],
+  ]);
+  await alice.keyboard.press('Control+z');
+  await expect.poll(positions).toEqual(original);
+
+  await alice.getByRole('spinbutton', { name: 'Зазор, ед.' }).fill('64');
+  await alice.getByRole('button', { name: 'Собрать в ряд' }).click();
+  await expect.poll(positions).toEqual([
+    [318, SHAPE.y],
+    [582, OTHER.y + 10],
   ]);
 });
 

@@ -1,4 +1,4 @@
-import type { Arrangement } from '../editor/arrangement';
+import type { Arrangement, ArrangementOptions } from '../editor/arrangement';
 import type { MixedStyle } from '../editor/Editor';
 import type { StyleProps } from '../model/style';
 import {
@@ -73,7 +73,10 @@ export function StylePanel({
   style: MixedStyle;
   onChange: (patch: Partial<StyleProps>) => void;
   userId: string;
-  arrangement?: { count: number; onArrange: (command: Arrangement) => void };
+  arrangement?: {
+    count: number;
+    onArrange: (command: Arrangement, options: ArrangementOptions) => void;
+  };
 }) {
   const hasLine = style.strokeStyle !== undefined || style.strokeWidth !== undefined;
   const palette = useSavedColors(userId);

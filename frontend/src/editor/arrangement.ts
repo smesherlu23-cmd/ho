@@ -20,7 +20,15 @@ interface Entry {
   bounds: Bounds;
 }
 
-const DIAGRAM_GAP = 32;
+export const DEFAULT_GAP = 32;
+export function validGap(value: number): boolean {
+  return Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+}
+
+export interface ArrangementOptions {
+  gap?: number;
+  avoidOverlap?: boolean;
+}
 const SIZE = { x: 'w', y: 'h' } as const;
 const OTHER_AXIS = { x: 'y', y: 'x' } as const;
 const ALIGNMENTS: Record<
@@ -61,13 +69,15 @@ function extent(positions: readonly { start: number; size: number }[]) {
 export function arrangementOffsets(
   command: Arrangement,
   entries: readonly Entry[],
+  { gap = DEFAULT_GAP, avoidOverlap = true }: ArrangementOptions = {},
 ): Map<string, Point> {
   const offsets = new Map<string, Point>();
+  if (!validGap(gap)) return offsets;
   const distribute = command === 'horizontalGap' || command === 'verticalGap';
   if (entries.length < (distribute ? 3 : 2)) return offsets;
 
   const add = (id: string, axis: Axis, shift: number) => {
-    if (shift === 0) return;
+    if (Math.abs(shift) < 1e-9) return;
     const offset = offsets.get(id) ?? { x: 0, y: 0 };
     offsets.set(id, { ...offset, [axis]: shift });
   };
@@ -77,41 +87,62 @@ export function arrangementOffsets(
     const target = first + (last - first) * anchor;
     for (const { id, start, size } of positions) add(id, axis, target - (start + size * anchor));
   };
-  const spread = (axis: Axis, minimumGap: number) => {
-    const positions = positionsAlong(entries, axis);
-    const { first, last, total } = extent(positions);
-    const gap = Math.max(minimumGap, (last - first - total) / (positions.length - 1));
-    positions.sort((a, b) => a.start + a.size / 2 - (b.start + b.size / 2));
-    let next = first;
-    for (const { id, start, size } of positions) {
-      add(id, axis, next - start);
-      next += size + gap;
-    }
+  const orderedAlong = (axis: Axis) => {
+    const across = OTHER_AXIS[axis];
+    return [...entries].sort(
+      (a, b) =>
+        a.bounds[axis] + a.bounds[SIZE[axis]] / 2 - (b.bounds[axis] + b.bounds[SIZE[axis]] / 2) ||
+        a.bounds[across] - b.bounds[across] ||
+        a.id.localeCompare(b.id),
+    );
   };
 
-  if (command === 'row' || command === 'column') {
-    const axis = command === 'row' ? 'x' : 'y';
-    align(OTHER_AXIS[axis], 0.5);
-    spread(axis, DIAGRAM_GAP);
-  } else if (distribute) {
-    spread(command === 'horizontalGap' ? 'x' : 'y', 0);
+  if (command === 'row' || command === 'column' || distribute) {
+    const axis = command === 'row' || command === 'horizontalGap' ? 'x' : 'y';
+    const positions = positionsAlong(orderedAlong(axis), axis);
+    const { first, last, total } = extent(positions);
+    const intervals = positions.length - 1;
+    const spacing = distribute ? Math.max(0, (last - first - total) / intervals) : gap;
+    // Раскладка сохраняет центр выделения; распределение сохраняет его начало.
+    let next = distribute ? first : (first + last - total - spacing * intervals) / 2;
+    if (!distribute) align(OTHER_AXIS[axis], 0.5);
+    for (const { id, start, size } of positions) {
+      add(id, axis, next - start);
+      next += size + spacing;
+    }
   } else {
     const { axis, anchor } = ALIGNMENTS[command];
     align(axis, anchor);
-    // На общей линии фигуры могут перекрыться. Раздвигаем их поперёк оси выравнивания,
-    // сохраняя порядок и уже существующие промежутки, где это возможно.
+    if (!avoidOverlap) return offsets;
     const across = OTHER_AXIS[axis];
-    const ordered = [...entries].sort(
-      (a, b) =>
-        a.bounds[across] +
-          a.bounds[SIZE[across]] / 2 -
-          (b.bounds[across] + b.bounds[SIZE[across]] / 2) || a.bounds[axis] - b.bounds[axis],
-    );
-    let end = -Infinity;
-    for (const { id, start, size } of positionsAlong(ordered, across)) {
-      const target = start < end ? end + DIAGRAM_GAP : start;
-      add(id, across, target - start);
-      end = target + size;
+    const positions = positionsAlong(orderedAlong(across), across);
+    // Вычитаем накопленные ширины и зазоры. В этих координатах достаточно
+    // найти ближайшую неубывающую последовательность (изотоническая регрессия).
+    const blocks: { mean: number; count: number }[] = [];
+    let packed = 0;
+    for (const { start, size } of positions) {
+      let mean = start - packed;
+      let count = 1;
+      for (
+        let previous = blocks.at(-1);
+        previous && previous.mean > mean;
+        previous = blocks.at(-1)
+      ) {
+        blocks.pop();
+        mean = (mean * count + previous.mean * previous.count) / (count + previous.count);
+        count += previous.count;
+      }
+      blocks.push({ mean, count });
+      packed += size + gap;
+    }
+    packed = 0;
+    let index = 0;
+    for (const { mean, count } of blocks) {
+      for (const { id, start, size } of positions.slice(index, index + count)) {
+        add(id, across, mean + packed - start);
+        packed += size + gap;
+      }
+      index += count;
     }
   }
   return offsets;

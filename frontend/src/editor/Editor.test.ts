@@ -48,8 +48,8 @@ describe('Editor', () => {
 
     editor.arrangeSelection('left');
 
-    expect(editor.doc.get('a')).toMatchObject({ x: 0, y: 30 });
-    expect(editor.doc.get('b')).toMatchObject({ x: 0, y: 102 });
+    expect(editor.doc.get('a')).toMatchObject({ x: 0, y: -21 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 0, y: 51 });
     expect(editor.doc.get(arrow.id)).toEqual(arrow);
     editor.undo();
     expect(editor.doc.get('a')).toMatchObject({ x: 0, y: 30 });
@@ -57,8 +57,8 @@ describe('Editor', () => {
   });
 
   it.each([
-    ['row', { x: 0, y: 35 }, { x: 112, y: 5 }],
-    ['column', { x: 30, y: 0 }, { x: 10, y: 72 }],
+    ['row', { x: -46, y: 35 }, { x: 66, y: 5 }],
+    ['column', { x: 30, y: -31 }, { x: 10, y: 41 }],
   ] as const)('lays out two differently sized objects as a %s', (command, first, second) => {
     const editor = new Editor();
     editor.doc.add({ ...rectangle('a', 0, 0), w: 80, h: 40 });
@@ -67,6 +67,32 @@ describe('Editor', () => {
     editor.arrangeSelection(command);
     expect(editor.doc.get('a')).toMatchObject(first);
     expect(editor.doc.get('b')).toMatchObject(second);
+  });
+
+  it('only moves the requested axis when collision avoidance is off', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('a', -40, 10));
+    editor.doc.add(rectangle('b', 50, 20));
+    editor.selectAll();
+    editor.arrangeSelection('right', { avoidOverlap: false });
+    expect(editor.doc.get('a')).toMatchObject({ x: 50, y: 10 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 50, y: 20 });
+  });
+
+  it('resolves a chain of collisions locally and keeps the distant block fixed', () => {
+    const editor = new Editor();
+    for (const [i, y] of [0, 10, 20, 600].entries()) {
+      editor.doc.add(rectangle(String(i), i * 120, y));
+    }
+    editor.selectAll();
+    editor.arrangeSelection('left', { gap: 12 });
+    for (const [i, y] of [-102, 10, 122, 600].entries()) {
+      expect(editor.doc.get(String(i))).toMatchObject({ x: 0, y });
+    }
+    const update = vi.fn();
+    editor.doc.doc.on('update', update);
+    editor.arrangeSelection('left', { gap: 12 });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('distributes objects of different sizes by equal gaps and leaves bound arrows attached', () => {
@@ -111,17 +137,18 @@ describe('Editor', () => {
     expect(editor.doc.get('right')).toMatchObject({ x: 360 });
   });
 
-  it('centers objects on the group and moves unselected contents with a frame', () => {
+  it('centers objects on the group and keeps selected contents inside their frame', () => {
     const editor = new Editor();
     editor.doc.add({ ...rectangle('frame', 0, 0), kind: 'frame', w: 200, h: 200 });
     editor.doc.add({ ...rectangle('inside', 20, 30), w: 30, h: 40 });
     editor.doc.add(rectangle('outside', 400, 50));
-    editor.select(['frame', 'outside']);
+    editor.selectAll();
+    expect(editor.getState().arrangeableCount).toBe(2);
 
     editor.arrangeSelection('horizontalCenter');
 
     expect(editor.doc.get('frame')).toMatchObject({ x: 150 });
-    expect(editor.doc.get('inside')).toMatchObject({ x: 170, y: 30 });
+    expect(editor.doc.get('inside')).toMatchObject({ x: 170, y: -61 });
     expect(editor.doc.get('outside')).toMatchObject({ x: 200 });
   });
 

@@ -41,7 +41,12 @@ import {
   isArrow,
 } from '../model/types';
 import { recognize } from '../recognition/recognize';
-import { type Arrangement, arrangementOffsets, canArrange } from './arrangement';
+import {
+  type Arrangement,
+  type ArrangementOptions,
+  arrangementOffsets,
+  canArrange,
+} from './arrangement';
 import { type KeyInput, handleShortcut } from './shortcuts';
 import { commitStroke } from './smartDrawing';
 
@@ -325,7 +330,7 @@ export class Editor {
     if (cached?.selection === this.selection && cached.elements === elements) return cached;
     const selected = this.selectedElements();
     const style = this.computeSelectionStyle(selected, cached?.style ?? null);
-    const arrangeableCount = selected.filter(canArrange).length;
+    const arrangeableCount = this.arrangementRoots(selected).length;
     this.selectionStyleCache = { selection: this.selection, elements, style, arrangeableCount };
     return this.selectionStyleCache;
   }
@@ -379,15 +384,34 @@ export class Editor {
     this.emit();
   }
 
+  private arrangementRoots(selected: readonly BoardElement[]): BoardElement[] {
+    const eligible = selected.filter(canArrange);
+    const containers = eligible.filter(
+      (el): el is ShapeElement =>
+        !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).container === true,
+    );
+    if (!containers.length) return eligible;
+    const containerIds = new Set(containers.map((frame) => frame.id));
+    return eligible.filter((el) => {
+      const bounds = elementBounds(el, this.lookup);
+      return !containers.some(
+        (frame) =>
+          frame.id !== el.id &&
+          contains(frame, bounds) &&
+          // Равные рамки независимы: ни одна не может переносить другую.
+          (frame.w > bounds.w || frame.h > bounds.h || !containerIds.has(el.id)),
+      );
+    });
+  }
+
   /** Выравнивает или распределяет выделенные объекты одной отменяемой правкой. */
-  arrangeSelection(command: Arrangement): void {
+  arrangeSelection(command: Arrangement, options?: ArrangementOptions): void {
     if (this.readOnly) return;
-    const entries = this.selectedElements()
-      .filter(canArrange)
-      .map((el) => ({ id: el.id, bounds: elementBounds(el, this.lookup) }));
-    const offsets = arrangementOffsets(command, entries);
+    const roots = this.arrangementRoots(this.selectedElements());
+    const entries = roots.map((el) => ({ id: el.id, bounds: elementBounds(el, this.lookup) }));
+    const offsets = arrangementOffsets(command, entries, options);
     if (offsets.size === 0) return;
-    const carried = this.carriedBySelection();
+    const carried = this.carriedBySelection(new Set(roots.map((el) => el.id)));
     this.doc.stopCapturing();
     this.doc.transact(() => {
       for (const [id, delta] of offsets) this.moveElement(id, delta.x, delta.y);
@@ -835,8 +859,8 @@ export class Editor {
    * Элементы, которые целиком лежат в выделенных контейнерах, но сами не выделены.
    * Считаются в начале перетаскивания: то, что окажется в рамке по пути, не подхватывается.
    */
-  private carriedBySelection(): Map<string, string> {
-    const containers = [...this.selection]
+  private carriedBySelection(selection = this.selection): Map<string, string> {
+    const containers = [...selection]
       .map((id) => this.shape(id))
       .filter(
         (el): el is ShapeElement =>
@@ -846,7 +870,7 @@ export class Editor {
     const carried = new Map<string, string>();
     if (containers.length === 0) return carried;
     for (const el of this.page.list()) {
-      if (this.selection.has(el.id)) continue;
+      if (selection.has(el.id)) continue;
       const bounds = elementBounds(el, this.lookup);
       const container = containers.find((candidate) => contains(candidate, bounds));
       if (container) carried.set(el.id, container.id);
