@@ -29,7 +29,7 @@ export function canArrange(element: BoardElement): boolean {
   );
 }
 
-/** Сдвиги относительно общей рамки. При распределении сохраняются её крайние координаты. */
+/** Сдвиги относительно общей рамки. Если места мало, объекты встают вплотную от её начала. */
 export function arrangementOffsets(
   command: Arrangement,
   entries: readonly { id: string; bounds: Bounds }[],
@@ -57,7 +57,7 @@ export function arrangementOffsets(
     if (shift !== 0) offsets.set(id, axis === 'x' ? { x: shift, y: 0 } : { x: 0, y: shift });
   };
   if (anchor === 'gap') {
-    const gap = (last - first - totalSize) / (positions.length - 1);
+    const gap = Math.max(0, last - first - totalSize) / (positions.length - 1);
     positions.sort((a, b) => a.start + a.size / 2 - (b.start + b.size / 2));
     let next = first;
     for (const { id, start, size } of positions) {

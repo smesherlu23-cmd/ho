@@ -55,6 +55,28 @@ describe('Editor', () => {
     expect(editor.doc.get(arrow.id)).toEqual(arrow);
   });
 
+  it('packs overlapping objects from the leading edge and leaves them in place on repeat', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('wide', 0, 0), w: 500 });
+    editor.doc.add({ ...rectangle('middle', 150, 0), w: 80 });
+    editor.doc.add(rectangle('right', 360, 0));
+    editor.selectAll();
+
+    editor.arrangeSelection('horizontalGap');
+
+    expect(editor.doc.get('middle')).toMatchObject({ x: 0 });
+    expect(editor.doc.get('wide')).toMatchObject({ x: 80 });
+    expect(editor.doc.get('right')).toMatchObject({ x: 580 });
+    const update = vi.fn();
+    editor.doc.doc.on('update', update);
+    editor.arrangeSelection('horizontalGap');
+    expect(update).not.toHaveBeenCalled();
+    editor.undo();
+    expect(editor.doc.get('middle')).toMatchObject({ x: 150 });
+    expect(editor.doc.get('wide')).toMatchObject({ x: 0 });
+    expect(editor.doc.get('right')).toMatchObject({ x: 360 });
+  });
+
   it('centers objects on the group and moves unselected contents with a frame', () => {
     const editor = new Editor();
     editor.doc.add({ ...rectangle('frame', 0, 0), kind: 'frame', w: 200, h: 200 });

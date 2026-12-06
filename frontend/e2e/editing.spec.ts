@@ -44,6 +44,24 @@ test('shapes are deleted with the Delete key and from the context menu', async (
   await expect.poll(() => serverElements(alice, board)).toBe(1);
 });
 
+test('a focused alignment button works with Space and Ctrl+Z undoes it', async ({ browser }) => {
+  const alice = await openAs(browser, 'alice');
+  const board = await newBoard(alice, 'Выравнивание');
+  await openBoard(alice, board);
+  await drawRectangle(alice, SHAPE);
+  await drawRectangle(alice, OTHER);
+  const positions = async () => (await serverContent(alice, board)).map(({ x }) => x);
+  await expect.poll(positions).toEqual([SHAPE.x, OTHER.x]);
+
+  await alice.keyboard.press('Control+a');
+  const align = alice.getByRole('button', { name: 'Выровнять по левому краю' });
+  await align.press('Space');
+  await expect.poll(positions).toEqual([SHAPE.x, SHAPE.x]);
+
+  await alice.keyboard.press('Control+z');
+  await expect.poll(positions).toEqual([SHAPE.x, OTHER.x]);
+});
+
 test('a discussion is written right after placing its pin and seen by others', async ({
   browser,
 }) => {

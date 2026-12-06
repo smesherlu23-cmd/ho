@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import type { Arrangement } from '../editor/arrangement';
 import { StyleSection } from './StyleControls';
 import styles from './StyleControls.module.css';
@@ -24,6 +25,11 @@ const OPTIONS = [
   vertical?: boolean;
 }[];
 
+/** Пробел и Enter активируют кнопку в фокусе. Остальные сочетания обрабатывает холст. */
+function keepButtonActivation(event: KeyboardEvent<HTMLDivElement>): void {
+  if (event.code === 'Space' || event.key === 'Enter') event.stopPropagation();
+}
+
 export function ArrangementControls({
   count,
   onArrange,
@@ -33,7 +39,11 @@ export function ArrangementControls({
 }) {
   return (
     <StyleSection title="Выравнивание объектов">
-      <div className={styles.arrangement}>
+      <div
+        className={styles.arrangement}
+        onKeyDown={keepButtonActivation}
+        onKeyUp={keepButtonActivation}
+      >
         {OPTIONS.map(({ command, label, icon, vertical }) => (
           <button
             key={command}
