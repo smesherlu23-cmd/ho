@@ -69,8 +69,51 @@
 
 .arrangement {
   display: grid;
-  grid-template-columns: repeat(6, 30px);
+  width: 100%;
+  gap: 8px;
+}
+
+.arrangementGroup,
+.arrangementRow {
+  display: grid;
   gap: 4px;
+}
+
+.arrangementRow {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.arrangementLabel {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.arrangement button {
+  min-height: 28px;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.arrangement button:not(.layoutButton):hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.arrangement button.layoutButton {
+  min-height: 36px;
+  background: var(--bg-active);
+  color: var(--text-on-active);
+  font-weight: 600;
+}
+
+.arrangement button.layoutButton:hover {
+  filter: brightness(1.12);
 }
 
 .arrangement button:disabled {

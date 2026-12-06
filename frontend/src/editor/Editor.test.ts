@@ -35,6 +35,40 @@ function rectangle(id: string, x: number, y: number): ShapeElement {
 }
 
 describe('Editor', () => {
+  it('aligns connected blocks on a common edge without overlapping them', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('a', 0, 30), w: 80, h: 40 });
+    editor.doc.add({ ...rectangle('b', 180, 0), w: 120 });
+    editor.setTool('arrow');
+    drag(editor, [40, 50], [240, 50]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    expect(arrow.start.shapeId).toBe('a');
+    expect(arrow.end.shapeId).toBe('b');
+    editor.selectAll();
+
+    editor.arrangeSelection('left');
+
+    expect(editor.doc.get('a')).toMatchObject({ x: 0, y: 30 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 0, y: 102 });
+    expect(editor.doc.get(arrow.id)).toEqual(arrow);
+    editor.undo();
+    expect(editor.doc.get('a')).toMatchObject({ x: 0, y: 30 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 180, y: 0 });
+  });
+
+  it.each([
+    ['row', { x: 0, y: 35 }, { x: 112, y: 5 }],
+    ['column', { x: 30, y: 0 }, { x: 10, y: 72 }],
+  ] as const)('lays out two differently sized objects as a %s', (command, first, second) => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('a', 0, 0), w: 80, h: 40 });
+    editor.doc.add({ ...rectangle('b', 20, 10), w: 120 });
+    editor.selectAll();
+    editor.arrangeSelection(command);
+    expect(editor.doc.get('a')).toMatchObject(first);
+    expect(editor.doc.get('b')).toMatchObject(second);
+  });
+
   it('distributes objects of different sizes by equal gaps and leaves bound arrows attached', () => {
     const editor = new Editor();
     editor.doc.add({ ...rectangle('a', 0, 0), w: 40 });
