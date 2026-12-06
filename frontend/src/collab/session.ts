@@ -1,4 +1,4 @@
-import { IndexeddbPersistence } from 'y-indexeddb';
+import { IndexeddbPersistence, clearDocument } from 'y-indexeddb';
 import { Awareness } from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
@@ -9,6 +9,7 @@ import { Editor } from '../editor/Editor';
 import { BoardFiles } from '../files/boardFiles';
 import { BoardDocument } from '../model/document';
 import { VersionStore } from '../versions/store';
+import { forgetAccess } from './boardCache';
 import { Follow } from './follow';
 import { Presence } from './presence';
 import { syncPresence } from './syncPresence';
@@ -53,6 +54,7 @@ export class BoardSession {
 
   constructor(
     private readonly boardId: string,
+    private readonly userId: string,
     userName: string,
   ) {
     this.editor = new Editor(new BoardDocument(this.doc));
@@ -61,6 +63,10 @@ export class BoardSession {
     this.files = new BoardFiles(boardId);
     this.comments = new CommentStore(boardId);
     this.versions = new VersionStore(boardId);
+  }
+
+  invalidateAccess(status: 'not-found' | 'forbidden'): void {
+    if (!isFinal(this.currentStatus)) this.setStatus(status);
   }
 
   get status(): ConnectionStatus {
@@ -80,13 +86,31 @@ export class BoardSession {
    */
   start(): () => void {
     this.setStatus('connecting');
-    const local = new IndexeddbPersistence(storageKeys.boardDocument(this.boardId), this.doc);
+    const cacheKey = storageKeys.boardDocument(this.userId, this.boardId);
+    const local = new IndexeddbPersistence(cacheKey, this.doc);
     const awareness = new Awareness(this.doc);
     const detachPresence = this.presence.attach(awareness);
     const stopEditorSync = syncPresence(this.editor, this.presence, this.follow);
 
     // Коды закрытия 4400–4499 y-websocket считает окончательными и больше не переподключается.
-    const provider = new WebsocketProvider(syncUrl(), this.boardId, this.doc, { awareness });
+    const provider = new WebsocketProvider(syncUrl(), this.boardId, this.doc, {
+      awareness,
+      connect: false,
+      params: { user_id: this.userId },
+    });
+    // По умолчанию y-websocket связывает вкладки только по доске, независимо от аккаунта.
+    provider.bcChannel = cacheKey;
+    let clearing = false;
+    const dropAccess = this.subscribe(() => {
+      if (!isFinal(this.currentStatus)) return;
+      forgetAccess(this.userId, this.boardId);
+      provider.disconnect();
+      clearing = true;
+      void local
+        .destroy()
+        .then(() => clearDocument(cacheKey))
+        .catch(() => undefined);
+    });
     // Переподключение после смены прав — не обрыв связи, «нет связи» тут не показывается.
     let recheckingAccess = false;
     provider.on('connection-close', (event) => {
@@ -108,10 +132,7 @@ export class BoardSession {
         return;
       }
       if (code !== BOARD_NOT_FOUND && code !== FORBIDDEN) return;
-      this.setStatus(code === FORBIDDEN ? 'forbidden' : 'not-found');
-      // Доски больше нет или доступ к ней отозван: её локальная копия не должна остаться
-      // в браузере.
-      void local.clearData();
+      this.invalidateAccess(code === FORBIDDEN ? 'forbidden' : 'not-found');
     });
 
     // Доска открывается так, чтобы было видно её содержимое: по локальной копии, а если её
@@ -134,14 +155,16 @@ export class BoardSession {
     provider.messageHandlers[VERSIONS_CHANGED] = () => {
       this.versions.changed();
     };
+    provider.connect();
 
     return () => {
       this.follow.stop();
       stopEditorSync();
       detachPresence();
+      dropAccess();
       provider.destroy();
       awareness.destroy();
-      void local.destroy();
+      if (!clearing) void local.destroy().catch(() => undefined);
     };
   }
 

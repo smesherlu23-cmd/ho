@@ -145,9 +145,8 @@ async def get_version_state(target: EditableVersion, db: DbSession) -> Response:
     state = await db.scalar(select(BoardVersion.state).where(BoardVersion.id == target.version.id))
     if state is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, VERSION_NOT_FOUND)
-    # Содержимое версии не меняется, поэтому браузер может держать его у себя.
     return Response(
         state,
         media_type="application/octet-stream",
-        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+        headers={"Cache-Control": "no-store"},
     )

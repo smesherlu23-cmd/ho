@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportSignedOut } from '../api';
-import { MEMBER } from '../testing/auth';
+import { rememberAccess, rememberedAccess } from '../collab/boardCache';
+import { storageKeys } from '../config';
+import { ADMIN, MEMBER } from '../testing/auth';
 import { failure, stubServer, unreachable } from '../testing/server';
 import { AuthGate } from './AuthGate';
 import { useAuth } from './context';
@@ -108,6 +110,8 @@ describe('AuthGate', () => {
   });
 
   it('logs out and opens the board list for the next user', async () => {
+    rememberAccess(MEMBER.id, 'board-1', 'edit');
+    rememberAccess(ADMIN.id, 'board-1', 'view');
     window.history.pushState(null, '', '/admin');
     const fetch = stubServer((method) =>
       method === 'POST' ? new Response(null, { status: 204 }) : Response.json(MEMBER),
@@ -119,5 +123,23 @@ describe('AuthGate', () => {
     expect(fetch).toHaveBeenLastCalledWith('/api/auth/logout', { method: 'POST' });
     expect(window.location.pathname).toBe('/');
     expect(rememberedUser()).toBeNull();
+    expect(rememberedAccess(MEMBER.id, 'board-1')).toBeNull();
+    expect(rememberedAccess(ADMIN.id, 'board-1')).toBe('view');
+  });
+
+  it('closes the old account if a different user signs in in another tab', async () => {
+    stubServer(() => Response.json(MEMBER));
+    renderGate();
+    await screen.findByText('Привет, Иван Петров');
+
+    act(() => {
+      rememberUser(ADMIN);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: storageKeys.user, storageArea: localStorage }),
+      );
+    });
+
+    expect(screen.getByRole('button', { name: 'Войти' })).toBeTruthy();
+    expect(rememberedUser()).toEqual(ADMIN);
   });
 });

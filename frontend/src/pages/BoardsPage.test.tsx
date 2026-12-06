@@ -79,6 +79,35 @@ describe('BoardsPage', () => {
     expect(screen.getByText('API')).toBeTruthy();
   });
 
+  it('finds boards across folders and sections and opens a company template', async () => {
+    const template = board('t-1', 'Отчёт API', { is_template: true, owner: colleague });
+    const fetch = serve((_method, path) =>
+      path === '/templates' ? Response.json([template]) : null,
+    );
+    render(withAuth(<BoardsPage view={ROOT} />, asMember));
+    const search = screen.getByRole('searchbox', { name: 'Поиск по доскам' });
+
+    fireEvent.change(search, { target: { value: '  api  ' } });
+    expect((await screen.findByRole('link', { name: /^API/ })).getAttribute('href')).toBe(
+      '/b/b-api',
+    );
+    expect(screen.getByRole('link', { name: /^Отчёт API.*шаблон/ }).getAttribute('href')).toBe(
+      '/b/t-1',
+    );
+    expect(screen.queryByRole('link', { name: /^Схема сервисов/ })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'ЧУЖАЯ' } });
+    expect(screen.getByRole('link', { name: /^Чужая схема/ }).getAttribute('href')).toBe(
+      '/b/b-shared',
+    );
+    expect(fetch).not.toHaveBeenCalledWith('/api/boards?all=true', expect.anything());
+
+    fireEvent.change(search, { target: { value: 'нет совпадений' } });
+    expect(screen.getByRole('status').textContent).toBe('Доски с таким названием не найдены.');
+    fireEvent.click(screen.getByRole('button', { name: 'Очистить поиск' }));
+    expect(await screen.findByRole('link', { name: /^Схема сервисов/ })).toBeTruthy();
+  });
+
   it('creates a board in the open folder and opens it', async () => {
     const fetch = serve((method, path) => {
       if (method === 'POST' && path === '/boards') {

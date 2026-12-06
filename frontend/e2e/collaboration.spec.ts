@@ -9,6 +9,7 @@ import {
   serverElements,
   share,
 } from './helpers';
+import { users } from './users';
 
 const LEFT: Box = { x: 200, y: 150, w: 160, h: 100 };
 const RIGHT: Box = { x: 500, y: 150, w: 160, h: 100 };
@@ -85,4 +86,34 @@ test('a board keeps its shapes after the page is reloaded', async ({ browser }) 
   const again = await openAs(browser, 'alice');
   await openBoard(again, board);
   await expect.poll(() => ink(again)).toBeGreaterThan(0);
+});
+
+test('signing out closes the other tab and removes this account’s board cache', async ({
+  browser,
+}) => {
+  // Эта проверка завершает сессию: создаём отдельный вход для неё.
+  const context = await browser.newContext();
+  const alice = await context.newPage();
+  await alice.goto('/');
+  await alice.getByLabel('Логин').fill(users.alice.login);
+  await alice.getByLabel('Пароль').fill(users.alice.password);
+  await alice.getByRole('button', { name: 'Войти' }).click();
+  await expect(alice.getByRole('searchbox', { name: 'Поиск по доскам' })).toBeVisible();
+  const board = await newBoard(alice, 'Локальная копия');
+  const { id } = (await (await alice.request.get('/api/auth/me')).json()) as { id: string };
+  const otherTab = await context.newPage();
+  await openBoard(alice, board);
+  await openBoard(otherTab, board);
+
+  const key = `whatever-board-user-${id}:${board}`;
+  const localDatabases = () =>
+    alice.evaluate(async () => (await indexedDB.databases()).map((entry) => entry.name));
+  await expect.poll(localDatabases).toContain(key);
+
+  await alice.getByRole('button', { name: users.alice.name, exact: true }).click();
+  await alice.getByRole('button', { name: 'Выйти' }).click();
+
+  await expect(alice.getByRole('button', { name: 'Войти' })).toBeVisible();
+  await expect(otherTab.getByRole('button', { name: 'Войти' })).toBeVisible();
+  await expect.poll(localDatabases).not.toContain(key);
 });

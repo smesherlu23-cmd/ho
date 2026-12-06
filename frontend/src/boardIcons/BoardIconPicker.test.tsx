@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BoardIcon, BoardInfo } from '../api';
+import { type BoardIcon, type BoardInfo, fileUrl } from '../api';
 import { failure, stubServer } from '../testing/server';
 import { BoardIconPicker } from './BoardIconPicker';
 import { PhotoError, iconPhoto } from './photo';
@@ -134,7 +134,7 @@ describe('BoardIconPicker', () => {
       target: { files: [photo] },
     });
     await vi.waitFor(() => {
-      expect(container.querySelector('img')?.getAttribute('src')).toBe('/api/boards/b1/files/f9');
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(fileUrl('b1', 'f9'));
     });
     expect(vi.mocked(iconPhoto)).toHaveBeenCalledWith(photo);
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([

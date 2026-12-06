@@ -19,43 +19,101 @@ export function BoardsPage({ view }: { view: BoardsView }) {
   useDocumentTitle('Доски');
   const { user } = useAuth();
   const admin = user.role === 'admin';
+  const [query, setQuery] = useState('');
+  const search = searchText(query);
+  const clearSearch = () => setQuery('');
   return (
     <div className={styles.app}>
       <AppHeader />
       <main className={styles.page}>
         <nav className={list.tabs} aria-label="Разделы досок">
-          <Tab to={boardsPath({ view: 'mine', folderId: null })} current={view.view === 'mine'}>
+          <Tab
+            to={boardsPath({ view: 'mine', folderId: null })}
+            current={view.view === 'mine'}
+            onNavigate={clearSearch}
+          >
             Мои доски
           </Tab>
-          <Tab to={boardsPath({ view: 'shared' })} current={view.view === 'shared'}>
+          <Tab
+            to={boardsPath({ view: 'shared' })}
+            current={view.view === 'shared'}
+            onNavigate={clearSearch}
+          >
             Доступные мне
           </Tab>
-          <Tab to={boardsPath({ view: 'templates' })} current={view.view === 'templates'}>
+          <Tab
+            to={boardsPath({ view: 'templates' })}
+            current={view.view === 'templates'}
+            onNavigate={clearSearch}
+          >
             Шаблоны
           </Tab>
           {admin && (
-            <Tab to={boardsPath({ view: 'all' })} current={view.view === 'all'}>
+            <Tab
+              to={boardsPath({ view: 'all' })}
+              current={view.view === 'all'}
+              onNavigate={clearSearch}
+            >
               Все доски
             </Tab>
           )}
         </nav>
-        {view.view === 'mine' && <MyBoards folderId={view.folderId} />}
-        {view.view === 'shared' && <SharedBoards />}
-        {view.view === 'templates' && <CompanyTemplates />}
-        {view.view === 'all' &&
-          (admin ? (
-            <AllBoards />
-          ) : (
-            <p className={controls.muted}>Раздел доступен только администраторам.</p>
-          ))}
+        <div className={list.search} role="search">
+          <input
+            className={controls.input}
+            type="search"
+            aria-label="Поиск по доскам"
+            placeholder="Поиск по названию"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') clearSearch();
+            }}
+          />
+          {query && (
+            <button type="button" className={controls.ghost} onClick={clearSearch}>
+              Очистить поиск
+            </button>
+          )}
+        </div>
+        {search ? (
+          <SearchResults key={user.role} admin={admin} query={search} />
+        ) : (
+          <>
+            {view.view === 'mine' && <MyBoards folderId={view.folderId} />}
+            {view.view === 'shared' && <SharedBoards />}
+            {view.view === 'templates' && <CompanyTemplates />}
+            {view.view === 'all' &&
+              (admin ? (
+                <AllBoards />
+              ) : (
+                <p className={controls.muted}>Раздел доступен только администраторам.</p>
+              ))}
+          </>
+        )}
       </main>
     </div>
   );
 }
 
-function Tab({ to, current, children }: { to: string; current: boolean; children: string }) {
+function Tab({
+  to,
+  current,
+  children,
+  onNavigate,
+}: {
+  to: string;
+  current: boolean;
+  children: string;
+  onNavigate: () => void;
+}) {
   return (
-    <Link to={to} className={list.tab} aria-current={current ? 'page' : undefined}>
+    <Link
+      to={to}
+      className={list.tab}
+      aria-current={current ? 'page' : undefined}
+      onNavigate={onNavigate}
+    >
       {children}
     </Link>
   );
@@ -80,6 +138,55 @@ function useBoards(load: () => Promise<BoardInfo[]>) {
     };
   }, [load]);
   return { boards, setBoards, error };
+}
+
+const searchText = (text: string) =>
+  text.trim().normalize('NFC').toLowerCase().replaceAll('ё', 'е');
+
+async function loadWithTemplates(load: () => Promise<BoardInfo[]>): Promise<BoardInfo[]> {
+  const [boards, templates] = await Promise.all([load(), api.listTemplates()]);
+  return [...boards, ...templates];
+}
+
+const loadSearchBoards = () => loadWithTemplates(api.listBoards);
+const loadAdminSearchBoards = () => loadWithTemplates(api.listAllBoards);
+
+function SearchResults({ admin, query }: { admin: boolean; query: string }) {
+  const { boards, error } = useBoards(admin ? loadAdminSearchBoards : loadSearchBoards);
+  const matches = boards?.filter((board) => searchText(board.name).includes(query));
+  return (
+    <>
+      <div className={styles.listHeader}>
+        <h1>Результаты поиска</h1>
+      </div>
+      {error ? (
+        <p className={controls.error} role="alert">
+          {error}
+        </p>
+      ) : !matches ? (
+        <p className={controls.muted} role="status">
+          Загрузка досок…
+        </p>
+      ) : matches.length === 0 ? (
+        <p className={controls.muted} role="status">
+          Доски с таким названием не найдены.
+        </p>
+      ) : (
+        <ul className={styles.boards}>
+          {matches.map((board) => (
+            <BoardRow
+              key={board.id}
+              board={board}
+              details={[
+                board.is_template ? 'шаблон' : ACCESS_TEXT[board.access],
+                `владелец ${board.owner?.name ?? 'не указан'}`,
+              ]}
+            />
+          ))}
+        </ul>
+      )}
+    </>
+  );
 }
 
 /** Чужие доски, к которым пользователю дали доступ. */

@@ -34,6 +34,50 @@
   gap: 4px;
 }
 
+.savedSwatches {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  row-gap: 4px;
+}
+
+.saveColor {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.saveColor:hover {
+  background: var(--bg-hover);
+}
+
+.paletteError {
+  margin: 10px 12px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.arrangement {
+  display: grid;
+  grid-template-columns: repeat(6, 30px);
+  gap: 4px;
+}
+
+.arrangement button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .swatch {
   position: relative;
   width: 20px;

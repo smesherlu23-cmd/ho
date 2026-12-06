@@ -48,7 +48,14 @@ describe('App', () => {
   });
 
   it('switches the active tool on a board', () => {
-    render(<BoardView editor={new Editor()} files={new BoardFiles('b1')} header={null} />);
+    render(
+      <BoardView
+        userId="user-1"
+        editor={new Editor()}
+        files={new BoardFiles('b1')}
+        header={null}
+      />,
+    );
     const rectangle = screen.getByRole('button', { name: 'Прямоугольник' });
     fireEvent.click(rectangle);
     expect(rectangle.getAttribute('aria-pressed')).toBe('true');
@@ -57,7 +64,9 @@ describe('App', () => {
 
   it('offers the arrow line kind while the arrow tool is active', () => {
     const editor = new Editor();
-    render(<BoardView editor={editor} files={new BoardFiles('b1')} header={null} />);
+    render(
+      <BoardView userId="user-1" editor={editor} files={new BoardFiles('b1')} header={null} />,
+    );
     expect(screen.queryByRole('group', { name: 'Линия стрелки' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Стрелка' }));

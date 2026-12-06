@@ -13,7 +13,7 @@ import { FakeSocket } from '../testing/fakeSocket';
 import { failure, stubServer } from '../testing/server';
 import { version } from '../testing/versions';
 import { formatMoment } from '../ui/time';
-import { rememberAccess } from './boardAccessCache';
+import { rememberAccess } from '../collab/boardCache';
 import { BoardPage } from './BoardPage';
 
 vi.mock('y-indexeddb', () => import('../testing/fakeSocket').then((m) => m.indexeddbStub));

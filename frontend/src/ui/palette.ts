@@ -47,10 +47,14 @@ export function swatchColor(color: string): string {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
+export function customHex(color: unknown): string | null {
+  return typeof color === 'string' && HEX_COLOR.test(color) ? color.toLowerCase() : null;
+}
+
 /**
  * Значение для поля выбора своего цвета: оно понимает только #rrggbb. Для прозрачной заливки
  * и разных цветов у выделенного поле открывается на белом.
  */
 export function pickerValue(color: string | null): string {
-  return color && HEX_COLOR.test(color) ? color.toLowerCase() : '#ffffff';
+  return customHex(color) ?? '#ffffff';
 }

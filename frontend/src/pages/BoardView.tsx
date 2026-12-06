@@ -30,6 +30,7 @@ import styles from './pages.module.css';
  */
 export function BoardView({
   editor,
+  userId,
   presence,
   follow,
   files,
@@ -39,6 +40,7 @@ export function BoardView({
   aside,
 }: {
   editor: Editor;
+  userId: string;
   presence?: Presence;
   follow?: Follow;
   files: BoardFiles;
@@ -150,8 +152,17 @@ export function BoardView({
               onClose={() => setShapesOpen(false)}
             />
           )}
-          {state.selectionStyle && !state.readOnly && (
-            <StylePanel style={state.selectionStyle} onChange={(patch) => editor.setStyle(patch)} />
+          {!state.readOnly && (state.selectionStyle !== null || state.arrangeableCount >= 2) && (
+            <StylePanel
+              key={userId}
+              userId={userId}
+              style={state.selectionStyle ?? {}}
+              onChange={(patch) => editor.setStyle(patch)}
+              arrangement={{
+                count: state.arrangeableCount,
+                onArrange: (command) => editor.arrangeSelection(command),
+              }}
+            />
           )}
           {menuAt && (
             <BoardMenu

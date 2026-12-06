@@ -61,12 +61,13 @@ class FakePersistence {
   destroy(): Promise<void> {
     return Promise.resolve();
   }
-
-  clearData(): Promise<void> {
-    FakePersistence.cleared.push(this.name);
-    return Promise.resolve();
-  }
 }
 
 /** Замена y-indexeddb для jsdom. Подключается через vi.mock. */
-export const indexeddbStub = { IndexeddbPersistence: FakePersistence };
+export const indexeddbStub = {
+  IndexeddbPersistence: FakePersistence,
+  clearDocument: (name: string) => {
+    FakePersistence.cleared.push(name);
+    return Promise.resolve();
+  },
+};

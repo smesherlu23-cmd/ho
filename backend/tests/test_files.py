@@ -92,7 +92,7 @@ def test_an_image_is_shown_inline(anon_client: TestClient) -> None:
     disposition = download.headers["content-disposition"]
     assert disposition.startswith("inline;")
     assert f"filename*=utf-8''{quote('Схема сервисов.png')}" in disposition
-    assert "immutable" in download.headers["cache-control"]
+    assert download.headers["cache-control"] == "no-store"
     assert download.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in download.headers["content-security-policy"]
 

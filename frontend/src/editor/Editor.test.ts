@@ -35,6 +35,40 @@ function rectangle(id: string, x: number, y: number): ShapeElement {
 }
 
 describe('Editor', () => {
+  it('distributes objects of different sizes by equal gaps and leaves bound arrows attached', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('a', 0, 0), w: 40 });
+    editor.doc.add({ ...rectangle('b', 60, 200), w: 60 });
+    editor.doc.add({ ...rectangle('c', 300, 60), w: 80 });
+    editor.setTool('arrow');
+    drag(editor, [15, 50], [90, 250]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    expect(arrow.start.shapeId).toBe('a');
+    expect(arrow.end.shapeId).toBe('b');
+    editor.selectAll();
+
+    editor.arrangeSelection('horizontalGap');
+
+    expect(editor.doc.get('a')).toMatchObject({ x: 0 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 140, y: 200 });
+    expect(editor.doc.get('c')).toMatchObject({ x: 300 });
+    expect(editor.doc.get(arrow.id)).toEqual(arrow);
+  });
+
+  it('centers objects on the group and moves unselected contents with a frame', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('frame', 0, 0), kind: 'frame', w: 200, h: 200 });
+    editor.doc.add({ ...rectangle('inside', 20, 30), w: 30, h: 40 });
+    editor.doc.add(rectangle('outside', 400, 50));
+    editor.select(['frame', 'outside']);
+
+    editor.arrangeSelection('horizontalCenter');
+
+    expect(editor.doc.get('frame')).toMatchObject({ x: 150 });
+    expect(editor.doc.get('inside')).toMatchObject({ x: 170, y: 30 });
+    expect(editor.doc.get('outside')).toMatchObject({ x: 200 });
+  });
+
   it('applies a batch of pointer positions as one document change', () => {
     const editor = new Editor();
     editor.doc.add(rectangle('a', 0, 0));

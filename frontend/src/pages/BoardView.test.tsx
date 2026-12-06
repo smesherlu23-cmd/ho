@@ -20,6 +20,31 @@ describe('BoardView text editing', () => {
     vi.unstubAllGlobals();
   });
 
+  it('aligns a selection from the formatting panel and undoes the entire command', () => {
+    const editor = new Editor();
+    for (const point of [
+      { x: 100, y: 100 },
+      { x: 300, y: 200 },
+      { x: 500, y: 350 },
+    ]) {
+      editor.setTool('rectangle');
+      editor.pointerDown(point);
+      editor.pointerUp();
+    }
+    const original = shapes(editor.doc);
+    editor.selectAll();
+    render(
+      <BoardView userId="user-1" editor={editor} files={new BoardFiles('b1')} header={null} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Выровнять по левому краю' }));
+    expect(shapes(editor.doc).map(({ x, y }) => ({ x, y }))).toEqual(
+      original.map(({ y }) => ({ x: original[0]?.x, y })),
+    );
+    act(() => editor.undo());
+    expect(shapes(editor.doc)).toEqual(original);
+  });
+
   it('keeps the typed text when the user clicks elsewhere on the board', () => {
     const editor = new Editor();
     editor.setTool('rectangle');
@@ -27,7 +52,9 @@ describe('BoardView text editing', () => {
     editor.pointerUp();
     const rect = defined(shapes(editor.doc)[0]);
     editor.startEditing(rect.id);
-    render(<BoardView editor={editor} files={new BoardFiles('b1')} header={null} />);
+    render(
+      <BoardView userId="user-1" editor={editor} files={new BoardFiles('b1')} header={null} />,
+    );
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Текст фигуры' }), {
       target: { value: 'Сервис оплаты' },
@@ -49,7 +76,7 @@ describe('BoardView text editing', () => {
     const files = new BoardFiles('b1');
     const upload = deferred<UploadedFile>();
     vi.spyOn(files, 'upload').mockReturnValue(upload.promise);
-    render(<BoardView editor={editor} files={files} header={null} />);
+    render(<BoardView userId="user-1" editor={editor} files={files} header={null} />);
     const picker = screen.getByLabelText<HTMLInputElement>('Картинки и файлы для вставки');
     const click = vi.spyOn(picker, 'click');
     fireEvent.click(screen.getByRole('button', { name: 'Картинка или файл' }));
@@ -69,7 +96,9 @@ describe('BoardView text editing', () => {
     localStorage.removeItem('whatever-minimap');
     const editor = new Editor();
     editor.setViewport({ width: 800, height: 600 });
-    render(<BoardView editor={editor} files={new BoardFiles('b1')} header={null} />);
+    render(
+      <BoardView userId="user-1" editor={editor} files={new BoardFiles('b1')} header={null} />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Увеличить' }));
     expect(editor.camera.zoom).toBe(1.25);
@@ -96,6 +125,7 @@ describe('BoardView text editing', () => {
     const follow = new Follow(editor, me.presence);
     render(
       <BoardView
+        userId="user-1"
         editor={editor}
         presence={me.presence}
         follow={follow}

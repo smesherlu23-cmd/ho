@@ -183,5 +183,8 @@ test('a board gets a symbol or a photo as its icon, in the list and in the brows
 
   await alice.goto('/');
   const row = alice.getByRole('link', { name: new RegExp(name) });
-  await expect(row.locator('img')).toHaveAttribute('src', `/api/boards/${board}/files/${fileId}`);
+  await expect(row.locator('img')).toHaveAttribute(
+    'src',
+    new RegExp(`/api/boards/${board}/files/${fileId}\\?v=`),
+  );
 });

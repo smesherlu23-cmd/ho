@@ -23,6 +23,19 @@
   font-weight: 600;
 }
 
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  max-width: 360px;
+}
+
 .breadcrumbs {
   display: flex;
   flex-wrap: wrap;

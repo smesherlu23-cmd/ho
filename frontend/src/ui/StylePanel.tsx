@@ -1,3 +1,4 @@
+import type { Arrangement } from '../editor/arrangement';
 import type { MixedStyle } from '../editor/Editor';
 import type { StyleProps } from '../model/style';
 import {
@@ -7,6 +8,7 @@ import {
   TEXT_ALIGNS,
   type TextAlign,
 } from '../model/types';
+import { ArrangementControls } from './ArrangementControls';
 import { FILL_SWATCHES, STROKE_SWATCHES } from './palette';
 import {
   ColorPicker,
@@ -19,6 +21,7 @@ import {
 } from './StyleControls';
 import controls from './StyleControls.module.css';
 import styles from './StylePanel.module.css';
+import { useSavedColors } from './useSavedColors';
 
 const FONT_NAMES: Record<FontFamily, string> = {
   sans: 'Без засечек',
@@ -64,19 +67,31 @@ function toggleState(value: boolean | null | undefined): 'true' | 'false' | 'mix
 export function StylePanel({
   style,
   onChange,
+  userId,
+  arrangement,
 }: {
   style: MixedStyle;
   onChange: (patch: Partial<StyleProps>) => void;
+  userId: string;
+  arrangement?: { count: number; onArrange: (command: Arrangement) => void };
 }) {
   const hasLine = style.strokeStyle !== undefined || style.strokeWidth !== undefined;
+  const palette = useSavedColors(userId);
   return (
     <aside className={styles.panel} aria-label="Оформление">
+      {arrangement && arrangement.count >= 2 && <ArrangementControls {...arrangement} />}
+      {palette.error && (
+        <p className={controls.paletteError} role="alert">
+          Не удалось сохранить изменения палитры в браузере.
+        </p>
+      )}
       {style.stroke !== undefined && (
         <StyleSection title="Цвет линии">
           <ColorPicker
             label="Цвет линии"
             swatches={STROKE_SWATCHES}
             value={style.stroke}
+            palette={palette}
             onChange={(stroke) => onChange({ stroke })}
           />
         </StyleSection>
@@ -87,6 +102,7 @@ export function StylePanel({
             label="Заливка"
             swatches={FILL_SWATCHES}
             value={style.fill}
+            palette={palette}
             onChange={(fill) => onChange({ fill })}
           />
         </StyleSection>
@@ -189,6 +205,7 @@ export function StylePanel({
             label="Цвет текста"
             swatches={STROKE_SWATCHES}
             value={style.textColor ?? null}
+            palette={palette}
             onChange={(textColor) => onChange({ textColor })}
           />
         </StyleSection>

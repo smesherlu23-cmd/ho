@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api, errorText, fileUrl, onSignedOut, syncUrl } from './api';
+import { APP_VERSION } from './config';
 import { defined } from './testing/helpers';
 import { failure, stubServer } from './testing/server';
 
@@ -48,8 +49,8 @@ describe('api', () => {
     expect(new Headers(init?.headers).get('X-File-Name')).toBe(
       encodeURIComponent('схема сети.png'),
     );
-    expect(fileUrl('b1', 'f1')).toBe('/api/boards/b1/files/f1');
-    expect(fileUrl('b1', '../users')).toBe('/api/boards/b1/files/..%2Fusers');
+    expect(fileUrl('b1', 'f1')).toBe(`/api/boards/b1/files/f1?v=${APP_VERSION}`);
+    expect(fileUrl('b1', '../users')).toBe(`/api/boards/b1/files/..%2Fusers?v=${APP_VERSION}`);
   });
 
   it('turns an error status into ApiError', async () => {

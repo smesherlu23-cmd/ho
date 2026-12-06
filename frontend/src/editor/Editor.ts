@@ -41,6 +41,7 @@ import {
   isArrow,
 } from '../model/types';
 import { recognize } from '../recognition/recognize';
+import { type Arrangement, arrangementOffsets, canArrange } from './arrangement';
 import { type KeyInput, handleShortcut } from './shortcuts';
 import { commitStroke } from './smartDrawing';
 
@@ -109,7 +110,7 @@ type Interaction =
   | { type: 'none' }
   | { type: 'pan'; last: Point }
   /** carried — то, что лежит в перетаскиваемых контейнерах и едет вместе с ними. */
-  | { type: 'move'; last: Point; carried: ReadonlySet<string> }
+  | { type: 'move'; last: Point; carried: ReadonlyMap<string, string> }
   | { type: 'resize'; id: string; handle: Handle; start: Bounds; origin: Point }
   | { type: 'create'; id: string; origin: Point }
   | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean }
@@ -128,6 +129,7 @@ export interface EditorState {
   arrowStyle: ArrowStyle;
   /** Оформление выделенного или null, если у выделенного оформлять нечего. */
   selectionStyle: MixedStyle | null;
+  arrangeableCount: number;
   selection: ReadonlySet<string>;
   editingId: string | null;
   camera: Camera;
@@ -161,6 +163,7 @@ export class Editor {
     selection: ReadonlySet<string>;
     elements: readonly BoardElement[];
     style: MixedStyle | null;
+    arrangeableCount: number;
   } | null = null;
   /** Элементы, скопированные в этой вкладке: их вставляет пункт меню «Вставить». */
   private clipboard: readonly BoardElement[] = [];
@@ -231,13 +234,15 @@ export class Editor {
   }
 
   getState(): EditorState {
+    const { style, arrangeableCount } = this.selectionFormatting();
     return {
       readOnly: this.readOnly,
       pageId: this.pageId,
       tool: this.tool,
       smartDrawing: this.smartDrawing,
       arrowStyle: this.arrowStyle,
-      selectionStyle: this.selectionStyle(),
+      selectionStyle: style,
+      arrangeableCount,
       selection: this.selection,
       editingId: this.editingId,
       camera: this.camera,
@@ -311,17 +316,26 @@ export class Editor {
    * на каждое движение мыши.
    */
   selectionStyle(): MixedStyle | null {
+    return this.selectionFormatting().style;
+  }
+
+  private selectionFormatting() {
     const elements = this.page.list();
     const cached = this.selectionStyleCache;
-    if (cached?.selection === this.selection && cached.elements === elements) return cached.style;
-    const style = this.computeSelectionStyle(cached?.style ?? null);
-    this.selectionStyleCache = { selection: this.selection, elements, style };
-    return style;
+    if (cached?.selection === this.selection && cached.elements === elements) return cached;
+    const selected = this.selectedElements();
+    const style = this.computeSelectionStyle(selected, cached?.style ?? null);
+    const arrangeableCount = selected.filter(canArrange).length;
+    this.selectionStyleCache = { selection: this.selection, elements, style, arrangeableCount };
+    return this.selectionStyleCache;
   }
 
   /** Оформление выделенного заново; previous возвращается, если оно не изменилось. */
-  private computeSelectionStyle(previous: MixedStyle | null): MixedStyle | null {
-    const styles = this.selectedElements().map(styleOf);
+  private computeSelectionStyle(
+    selected: readonly BoardElement[],
+    previous: MixedStyle | null,
+  ): MixedStyle | null {
+    const styles = selected.map(styleOf);
     const style: { [K in StyleKey]?: StyleProps[K] | null } = {};
     for (const key of STYLE_KEYS) {
       const values = styles.filter((own) => key in own).map((own) => own[key]);
@@ -363,6 +377,26 @@ export class Editor {
       this.doc.stopCapturing();
     }
     this.emit();
+  }
+
+  /** Выравнивает или распределяет выделенные объекты одной отменяемой правкой. */
+  arrangeSelection(command: Arrangement): void {
+    if (this.readOnly) return;
+    const entries = this.selectedElements()
+      .filter(canArrange)
+      .map((el) => ({ id: el.id, bounds: elementBounds(el, this.lookup) }));
+    const offsets = arrangementOffsets(command, entries);
+    if (offsets.size === 0) return;
+    const carried = this.carriedBySelection();
+    this.doc.stopCapturing();
+    this.doc.transact(() => {
+      for (const [id, delta] of offsets) this.moveElement(id, delta.x, delta.y);
+      for (const [id, container] of carried) {
+        const delta = offsets.get(container);
+        if (delta) this.moveElement(id, delta.x, delta.y);
+      }
+    });
+    this.doc.stopCapturing();
   }
 
   /** Меняет вид новых стрелок и линий. */
@@ -801,36 +835,49 @@ export class Editor {
    * Элементы, которые целиком лежат в выделенных контейнерах, но сами не выделены.
    * Считаются в начале перетаскивания: то, что окажется в рамке по пути, не подхватывается.
    */
-  private carriedBySelection(): Set<string> {
+  private carriedBySelection(): Map<string, string> {
     const containers = [...this.selection]
       .map((id) => this.shape(id))
-      .filter((el) => el !== undefined && el.kind !== 'path' && shapeSpec(el.kind).container);
-    const carried = new Set<string>();
+      .filter(
+        (el): el is ShapeElement =>
+          !!el && el.kind !== 'path' && shapeSpec(el.kind).container === true,
+      )
+      .sort((a, b) => a.w * a.h - b.w * b.h);
+    const carried = new Map<string, string>();
     if (containers.length === 0) return carried;
     for (const el of this.page.list()) {
       if (this.selection.has(el.id)) continue;
       const bounds = elementBounds(el, this.lookup);
-      if (containers.some((c) => c !== undefined && contains(c, bounds))) carried.add(el.id);
+      const container = containers.find((candidate) => contains(candidate, bounds));
+      if (container) carried.set(el.id, container.id);
     }
     return carried;
   }
 
-  private moveSelection(dx: number, dy: number, carried: ReadonlySet<string>): void {
+  private moveSelection(dx: number, dy: number, carried: ReadonlyMap<string, string>): void {
     if (dx === 0 && dy === 0) return;
     this.doc.transact(() => {
-      for (const id of [...this.selection, ...carried]) {
-        const el = this.lookup(id);
-        if (!el) continue;
-        if (isArrow(el)) {
-          // Привязанные концы следуют за фигурой, свободные двигаются вместе со стрелкой.
-          const shift = (end: ArrowEnd): ArrowEnd =>
-            end.shapeId ? end : { x: end.x + dx, y: end.y + dy };
-          this.doc.update(id, { start: shift(el.start), end: shift(el.end) });
-        } else {
-          this.doc.update(id, { x: el.x + dx, y: el.y + dy });
-        }
-      }
+      for (const id of this.selection) this.moveElement(id, dx, dy);
+      for (const id of carried.keys()) this.moveElement(id, dx, dy);
     });
+  }
+
+  private moveElement(id: string, dx: number, dy: number): void {
+    const el = this.lookup(id);
+    if (!el) return;
+    if (isArrow(el)) {
+      // Привязанные концы следуют за фигурой, свободные двигаются вместе со стрелкой.
+      const shift = (end: ArrowEnd): ArrowEnd => ({ x: end.x + dx, y: end.y + dy });
+      const change: Partial<ArrowElement> = {};
+      if (!el.start.shapeId) change.start = shift(el.start);
+      if (!el.end.shapeId) change.end = shift(el.end);
+      if (change.start || change.end) this.doc.update(id, change);
+    } else {
+      const change: Partial<ShapeElement> = {};
+      if (dx !== 0) change.x = el.x + dx;
+      if (dy !== 0) change.y = el.y + dy;
+      this.doc.update(id, change);
+    }
   }
 
   /**

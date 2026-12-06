@@ -6,6 +6,7 @@ import { stubServer } from '../testing/server';
 import { BoardDocument } from '../model/document';
 import { contains } from '../model/geometry';
 import { DEFAULT_FILL, DEFAULT_STROKE, type ShapeElement } from '../model/types';
+import { rememberAccess, rememberedAccess } from './boardCache';
 import { BoardSession, COMMENTS_CHANGED, VERSIONS_CHANGED } from './session';
 
 function note(id: string, x: number, y: number): ShapeElement {
@@ -24,7 +25,7 @@ function note(id: string, x: number, y: number): ShapeElement {
   };
 }
 
-// В jsdom нет IndexedDB; локальная копия проверяется вручную в браузере.
+// В jsdom нет IndexedDB; настоящая база проверяется в сквозных тестах.
 vi.mock('y-indexeddb', () => import('../testing/fakeSocket').then((m) => m.indexeddbStub));
 
 describe('BoardSession', () => {
@@ -39,9 +40,9 @@ describe('BoardSession', () => {
   });
 
   it('connects to the board room and reports the connection status', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
-    expect(FakeSocket.last().url).toMatch(/\/ws\/boards\/board-1$/);
+    expect(FakeSocket.last().url).toMatch(/\/ws\/boards\/board-1\?user_id=user-1$/);
     expect(session.status).toBe('connecting');
 
     FakeSocket.last().open();
@@ -50,7 +51,7 @@ describe('BoardSession', () => {
   });
 
   it('stays "disconnected" while it keeps reconnecting', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().open();
     FakeSocket.last().closeByServer(1006);
@@ -66,7 +67,7 @@ describe('BoardSession', () => {
   });
 
   it('stops reconnecting when the board does not exist', () => {
-    const session = new BoardSession('missing', 'Анна');
+    const session = new BoardSession('missing', 'user-1', 'Анна');
     const listener = vi.fn();
     session.subscribe(listener);
     const stop = session.start();
@@ -79,21 +80,31 @@ describe('BoardSession', () => {
     stop();
   });
 
-  it('stops reconnecting and drops the local copy when access is revoked', () => {
-    const session = new BoardSession('secret', 'Анна');
+  it('stops reconnecting and drops only the current user’s copy when access is revoked', async () => {
+    rememberAccess('user-1', 'secret', 'edit');
+    rememberAccess('user-2', 'secret', 'view');
+    const session = new BoardSession('secret', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().open();
     FakeSocket.last().closeByServer(4403);
 
     expect(session.status).toBe('forbidden');
-    expect(indexeddbStub.IndexeddbPersistence.cleared).toContain('whatever-board-secret');
+    expect(rememberedAccess('user-1', 'secret')).toBeNull();
+    expect(rememberedAccess('user-2', 'secret')).toBe('view');
+    await Promise.resolve();
+    expect(indexeddbStub.IndexeddbPersistence.cleared).toContain(
+      'whatever-board-user-user-1:secret',
+    );
+    expect(indexeddbStub.IndexeddbPersistence.cleared).not.toContain(
+      'whatever-board-user-user-2:secret',
+    );
     vi.advanceTimersByTime(10_000);
     expect(FakeSocket.instances).toHaveLength(1);
     stop();
   });
 
   it('reconnects quietly when access changes', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().open();
     FakeSocket.last().closeByServer(4100);
@@ -111,7 +122,7 @@ describe('BoardSession', () => {
   it('reports a lost session and stops reconnecting', () => {
     const signedOut = vi.fn();
     const stopListening = onSignedOut(signedOut);
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().closeByServer(4401);
 
@@ -123,7 +134,7 @@ describe('BoardSession', () => {
   });
 
   it('shows the content of the board once its local copy has loaded', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     session.editor.setViewport({ width: 800, height: 600 });
     const stop = session.start();
     const copy = new BoardDocument();
@@ -138,7 +149,7 @@ describe('BoardSession', () => {
   });
 
   it('keeps the camera the user has already moved', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     session.editor.setViewport({ width: 800, height: 600 });
     const stop = session.start();
     session.editor.wheel({ x: 0, y: 0 }, 0, 100, false);
@@ -154,7 +165,7 @@ describe('BoardSession', () => {
 
   it('reloads the discussions after each sync and when the server says they changed', async () => {
     const fetch = stubServer(() => Response.json([]));
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().open();
     expect(fetch).not.toHaveBeenCalled();
@@ -174,7 +185,7 @@ describe('BoardSession', () => {
 
   it('reloads the open history of versions when the server says it changed', async () => {
     const fetch = stubServer(() => Response.json([]));
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();
     FakeSocket.last().open();
     FakeSocket.last().receive(new Uint8Array([VERSIONS_CHANGED]));
@@ -192,7 +203,7 @@ describe('BoardSession', () => {
   });
 
   it('can be started again after it was stopped', () => {
-    const session = new BoardSession('board-1', 'Анна');
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
     session.start()();
     const stop = session.start();
     FakeSocket.last().open();

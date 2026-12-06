@@ -4,6 +4,7 @@ import { useAuth } from '../auth/context';
 import { BoardIconPicker } from '../boardIcons/BoardIconPicker';
 import { iconLook } from '../boardIcons/icon';
 import { useFavicon } from '../boardIcons/useFavicon';
+import { rememberAccess, rememberedAccess } from '../collab/boardCache';
 import { BoardSession, type ConnectionStatus } from '../collab/session';
 import { anchorAt, pinPoint } from '../comments/anchor';
 import type { CommentsState } from '../comments/store';
@@ -16,7 +17,6 @@ import { useSnapshot } from '../ui/useSnapshot';
 import { versionPhrase } from '../versions/preview';
 import { VersionViewer } from '../versions/viewer';
 import { AppHeader } from './AppHeader';
-import { forgetAccess, rememberAccess, rememberedAccess } from './boardAccessCache';
 import { CommentPins, type DraftPin } from './board/CommentPins';
 import { CommentsPanel } from './board/CommentsPanel';
 import { ExportDialog } from './board/ExportDialog';
@@ -58,7 +58,7 @@ export function BoardPage({
 }) {
   const { user } = useAuth();
   const [session] = useState(() => {
-    const created = new BoardSession(boardId, user.name);
+    const created = new BoardSession(boardId, user.id, user.name);
     // Пока права неизвестны, доска открыта для просмотра (или с запомненными правами) с первого
     // кадра, а не после первого эффекта: иначе панель инструментов мелькала бы и у зрителя.
     created.editor.setReadOnly(!canEditWith(rememberedAccess(user.id, boardId)));
@@ -68,7 +68,7 @@ export function BoardPage({
   const [sharing, setSharing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [copying, setCopying] = useState(false);
-  const board = useBoardInfo(boardId, user.id, status === 'connected');
+  const board = useBoardInfo(boardId, user.id, status === 'connected', session);
   useDocumentTitle(board.info?.name ?? null);
   useFavicon(board.info ? iconLook(board.info) : null);
   const [panel, setPanel] = useState<Panel | null>(threadId === null ? null : 'discussion');
@@ -121,12 +121,13 @@ export function BoardPage({
   if (status === 'not-found') {
     return <NotFoundPage message="Доска не найдена. Возможно, её удалили." />;
   }
-  if (status === 'forbidden' || board.forbidden) return <NotFoundPage message={NO_ACCESS} />;
+  if (status === 'forbidden') return <NotFoundPage message={NO_ACCESS} />;
 
   return (
     <>
       <BoardView
         editor={shown}
+        userId={user.id}
         presence={preview ? undefined : session.presence}
         follow={preview ? undefined : session.follow}
         files={session.files}
@@ -409,7 +410,6 @@ interface BoardInfoState {
   info: BoardInfo | null;
   /** Права с сервера, а без связи — запомненные с прошлого раза. */
   access: Access | null;
-  forbidden: boolean;
   update: (info: BoardInfo) => void;
 }
 
@@ -417,10 +417,14 @@ interface BoardInfoState {
  * Название и права на доску. Загружаются, когда есть связь с сервером, и заново после
  * каждого переподключения: так подхватываются права, изменённые владельцем.
  */
-function useBoardInfo(boardId: string, userId: string, online: boolean): BoardInfoState {
+function useBoardInfo(
+  boardId: string,
+  userId: string,
+  online: boolean,
+  session: BoardSession,
+): BoardInfoState {
   const [info, setInfo] = useState<BoardInfo | null>(null);
   const [access, setAccess] = useState(() => rememberedAccess(userId, boardId));
-  const [forbidden, setForbidden] = useState(false);
 
   useEffect(() => {
     if (!online) return;
@@ -434,9 +438,8 @@ function useBoardInfo(boardId: string, userId: string, online: boolean): BoardIn
       },
       (error: unknown) => {
         if (cancelled) return;
-        if (error instanceof ApiError && error.status === 403) {
-          forgetAccess(userId, boardId);
-          setForbidden(true);
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          session.invalidateAccess(error.status === 403 ? 'forbidden' : 'not-found');
         }
         // Другие сбои не мешают работать с доской: сведения придут при следующем подключении.
       },
@@ -444,9 +447,9 @@ function useBoardInfo(boardId: string, userId: string, online: boolean): BoardIn
     return () => {
       cancelled = true;
     };
-  }, [boardId, userId, online]);
+  }, [boardId, userId, online, session]);
 
-  return { info, access, forbidden, update: setInfo };
+  return { info, access, update: setInfo };
 }
 
 /**

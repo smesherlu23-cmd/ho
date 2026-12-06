@@ -9,7 +9,7 @@ import {
   type StrokeStyle,
 } from '../model/types';
 import { HeadIcon } from './HeadIcon';
-import { type Swatch, pickerValue, swatchColor } from './palette';
+import { type Swatch, customHex, pickerValue, swatchColor } from './palette';
 import styles from './StyleControls.module.css';
 import toolbar from './Toolbar.module.css';
 import { useDismiss } from './useDismiss';
@@ -174,13 +174,17 @@ export function ColorPicker({
   swatches,
   value,
   onChange,
+  palette,
 }: {
   label: string;
   swatches: readonly Swatch[];
   value: string | null;
   onChange: (color: string) => void;
+  palette: { colors: readonly string[]; toggle: (color: string) => void };
 }) {
-  const own = value !== null && !swatches.some((swatch) => swatch.color === value);
+  const color = customHex(value);
+  const own = color !== null && !swatches.some((swatch) => swatch.color === color);
+  const saved = color !== null && palette.colors.includes(color);
   return (
     <div className={styles.swatches} role="group" aria-label={label}>
       {swatches.map((swatch) => (
@@ -199,11 +203,32 @@ export function ColorPicker({
       <label
         className={`${styles.swatch} ${styles.custom}`}
         title="Другой цвет"
-        data-pressed={own || undefined}
-        style={own ? { background: value } : undefined}
+        data-pressed={(own && !saved) || undefined}
+        style={own ? { background: color } : undefined}
       >
         <OwnColor key={pickerValue(value)} label={label} value={value} onPick={onChange} />
       </label>
+      {palette.colors.length > 0 && (
+        <div className={styles.savedSwatches} role="group" aria-label="Сохранённые цвета">
+          {palette.colors.map((savedColor) => (
+            <button
+              key={savedColor}
+              type="button"
+              className={styles.swatch}
+              style={{ background: savedColor }}
+              aria-label={`Цвет ${savedColor}`}
+              title={savedColor}
+              aria-pressed={color === savedColor}
+              onClick={() => onChange(savedColor)}
+            />
+          ))}
+        </div>
+      )}
+      {color && (own || saved) && (
+        <button type="button" className={styles.saveColor} onClick={() => palette.toggle(color)}>
+          {saved ? 'Убрать из палитры' : 'Сохранить цвет'}
+        </button>
+      )}
     </div>
   );
 }

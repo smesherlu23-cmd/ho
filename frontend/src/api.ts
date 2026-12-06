@@ -1,4 +1,4 @@
-import { API_BASE, SYNC_PATH } from './config';
+import { API_BASE, APP_VERSION, SYNC_PATH } from './config';
 
 /** Что пользователь может делать с доской. Каждый уровень включает предыдущие. */
 export type Access = 'view' | 'edit' | 'manage';
@@ -212,15 +212,17 @@ interface RequestOptions {
   /** Тело запроса как есть: содержимое файла. */
   content?: Blob;
   headers?: Record<string, string>;
+  cache?: RequestCache;
   /** Ответ 401 здесь ожидаем (неверный пароль, вход ещё не выполнен) и не означает потерю входа. */
   signIn?: boolean;
 }
 
 async function send(
   path: string,
-  { method, body, content, headers, signIn = false }: RequestOptions = {},
+  { method, body, content, headers, cache, signIn = false }: RequestOptions = {},
 ) {
   const init: RequestInit = { method };
+  if (cache) init.cache = cache;
   if (headers) init.headers = headers;
   if (body !== undefined) {
     init.headers = { ...headers, 'Content-Type': 'application/json' };
@@ -366,7 +368,9 @@ export const api = {
   deleteVersion: (versionId: string) => sendEmpty(`/versions/${versionId}`, { method: 'DELETE' }),
   /** Содержимое доски в версии одним обновлением Yjs. */
   versionState: async (versionId: string): Promise<Uint8Array> =>
-    new Uint8Array(await (await send(`/versions/${versionId}/state`)).arrayBuffer()),
+    new Uint8Array(
+      await (await send(`/versions/${versionId}/state`, { cache: 'no-store' })).arrayBuffer(),
+    ),
 
   listUsers: () => sendJson<User[]>('/admin/users'),
   createUser: (user: NewUser) => sendJson<User>('/admin/users', { method: 'POST', body: user }),
@@ -383,7 +387,8 @@ export function syncUrl(): string {
 /** Адрес файла доски: картинки открываются в браузере, остальное скачивается. */
 export function fileUrl(boardId: string, fileId: string): string {
   // id приходят из документа доски; экранирование — вторая линия защиты после проверки.
-  return `${API_BASE}/boards/${encodeURIComponent(boardId)}/files/${encodeURIComponent(fileId)}`;
+  // Новый URL обходит ответы, сохранённые браузером прежней версией приложения.
+  return `${API_BASE}/boards/${encodeURIComponent(boardId)}/files/${encodeURIComponent(fileId)}?v=${encodeURIComponent(APP_VERSION)}`;
 }
 
 /** Ссылка доступа, которую можно отправить коллеге. */

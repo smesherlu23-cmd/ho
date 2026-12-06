@@ -1,5 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, onSignedOut, type User } from '../api';
+import { clearUserBoardCache } from '../collab/boardCache';
+import { storageKeys } from '../config';
 import { NotificationsContext } from '../notifications/context';
 import { NotificationStore } from '../notifications/store';
 import { LoginPage } from '../pages/LoginPage';
@@ -21,19 +23,23 @@ const SERVER_UNREACHABLE = 'Сервер недоступен. Проверьт�
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'checking' });
+  const activeUser = useRef<string | null>(null);
 
   const signIn = useCallback((user: User) => {
     rememberUser(user);
+    activeUser.current = user.id;
     setState({ status: 'signed-in', user });
   }, []);
 
   const signOut = useCallback((notice: string | null = null) => {
-    forgetUser();
+    if (rememberedUser()?.id === activeUser.current) forgetUser();
+    activeUser.current = null;
     setState({ status: 'signed-out', notice });
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    const initialUser = rememberedUser();
     api.me().then(
       (user) => {
         if (!cancelled) signIn(user);
@@ -41,13 +47,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
       (error: unknown) => {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 401) {
+          if (rememberedUser()?.id === initialUser?.id) forgetUser();
           signOut();
           return;
         }
         // Без связи с сервером работаем от имени последнего вошедшего: доски откроются
         // из локальной копии, а истёкшую сессию сервер отвергнет при подключении.
         const remembered = rememberedUser();
-        if (remembered) setState({ status: 'signed-in', user: remembered });
+        if (remembered) signIn(remembered);
         else setState({ status: 'signed-out', notice: SERVER_UNREACHABLE });
       },
     );
@@ -59,17 +66,30 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSignedOut(() => {
-        signOut(SESSION_ENDED);
+        if (activeUser.current) signOut(SESSION_ENDED);
       }),
     [signOut],
   );
+
+  useEffect(() => {
+    const syncAccount = (event: StorageEvent) => {
+      if (
+        event.storageArea !== localStorage ||
+        (event.key !== storageKeys.user && event.key !== null)
+      )
+        return;
+      if (activeUser.current && rememberedUser()?.id !== activeUser.current) signOut(SESSION_ENDED);
+    };
+    window.addEventListener('storage', syncAccount);
+    return () => window.removeEventListener('storage', syncAccount);
+  }, [signOut]);
 
   if (state.status === 'checking') return null;
   if (state.status === 'signed-out') {
     return <LoginPage notice={state.notice} onSignedIn={signIn} />;
   }
   return (
-    <SignedIn user={state.user} onUpdate={signIn} onSignOut={signOut}>
+    <SignedIn key={state.user.id} user={state.user} onUpdate={signIn} onSignOut={signOut}>
       {children}
     </SignedIn>
   );
@@ -93,6 +113,7 @@ function SignedIn({
         await api.logOut();
         onSignOut();
         navigate('/');
+        void clearUserBoardCache(user.id).catch(() => undefined);
       },
       updateUser: onUpdate,
     }),

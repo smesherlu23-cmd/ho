@@ -56,7 +56,9 @@ async def _admit(websocket: WebSocket, board_id: uuid.UUID) -> _Admitted:
     # Сессия базы нужна только на время проверки: подключение к доске живёт часами.
     async with database.sessions() as session:
         user = await user_for_token(session, token, settings.session_ttl)
-        if user is None:
+        # Cookie общая для вкладок и могла измениться после открытия этой доски.
+        expected_user = websocket.query_params.get("user_id")
+        if user is None or (expected_user is not None and expected_user != str(user.id)):
             raise _RejectedError(NOT_AUTHENTICATED)
         board = await session.get(Board, board_id)
         if board is None:

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fileUrl } from '../api';
 import { faviconUrl, iconLetter, iconLook } from './icon';
 import { DEFAULT_ICON_COLOR, ICON_COLORS, ICON_SYMBOLS, symbolById } from './symbols';
 
@@ -21,7 +22,7 @@ describe('iconLook', () => {
 
   it('takes a photo from the files of the board', () => {
     const look = iconLook({ ...BOARD, icon: { kind: 'photo', file_id: 'f1' } });
-    expect(look).toEqual({ kind: 'photo', src: '/api/boards/b1/files/f1' });
+    expect(look).toEqual({ kind: 'photo', src: fileUrl('b1', 'f1') });
   });
 
   it('falls back to the first letter without an icon or with an unknown symbol', () => {

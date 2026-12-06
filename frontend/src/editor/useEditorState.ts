@@ -9,6 +9,7 @@ function same(a: EditorState, b: EditorState): boolean {
     a.smartDrawing === b.smartDrawing &&
     a.arrowStyle === b.arrowStyle &&
     a.selectionStyle === b.selectionStyle &&
+    a.arrangeableCount === b.arrangeableCount &&
     a.selection === b.selection &&
     a.editingId === b.editingId &&
     a.camera === b.camera

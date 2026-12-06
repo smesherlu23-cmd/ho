@@ -26,8 +26,8 @@ NAME_LIMIT = 255
 DEFAULT_NAME = "файл"
 
 DOWNLOAD_HEADERS = {
-    # Содержимое файла с этим id не меняется никогда.
-    "Cache-Control": "private, max-age=31536000, immutable",
+    # При каждом открытии файла проверяем текущие права на доску.
+    "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     # Если файл всё же откроют как страницу, скрипты в нём не выполнятся.
     "Content-Security-Policy": "default-src 'none'; sandbox",

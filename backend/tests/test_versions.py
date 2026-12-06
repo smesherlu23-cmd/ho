@@ -33,7 +33,7 @@ def elements_of(client: TestClient, version: dict[str, Any]) -> dict[str, Any]:
     response = client.get(f"/api/versions/{version['id']}/state")
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "application/octet-stream"
-    assert "immutable" in response.headers["cache-control"]
+    assert response.headers["cache-control"] == "no-store"
     doc: Doc[Any] = Doc()
     doc.apply_update(response.content)
     elements: dict[str, Any] = doc.get("elements", type=Map).to_py()

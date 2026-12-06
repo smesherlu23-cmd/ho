@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fileUrl } from '../api';
 import { BoardFiles } from './boardFiles';
 
 describe('BoardFiles', () => {
@@ -18,10 +19,10 @@ describe('BoardFiles', () => {
     files.open({ id: 'f2', name: 'план.pdf', size: 10, type: 'application/octet-stream' });
 
     const [picture, attachment] = clicked;
-    expect(picture?.getAttribute('href')).toBe('/api/boards/b1/files/f1');
+    expect(picture?.getAttribute('href')).toBe(fileUrl('b1', 'f1'));
     expect(picture?.target).toBe('_blank');
     expect(picture?.rel).toBe('noopener');
-    expect(attachment?.getAttribute('href')).toBe('/api/boards/b1/files/f2');
+    expect(attachment?.getAttribute('href')).toBe(fileUrl('b1', 'f2'));
     expect(attachment?.download).toBe('план.pdf');
   });
 });

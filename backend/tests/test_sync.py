@@ -68,6 +68,21 @@ def new_board(client: TestClient) -> str:
     return board_id
 
 
+def test_sync_session_matches_the_account_of_the_open_tab(client: TestClient) -> None:
+    board = new_board(client)
+    user_id = client.get("/api/auth/me").json()["id"]
+
+    with client.websocket_connect(f"/ws/boards/{board}?user_id={user_id}") as socket:
+        YClient(socket).handshake()
+
+    with (
+        client.websocket_connect(f"/ws/boards/{board}?user_id=another-user") as socket,
+        pytest.raises(WebSocketDisconnect) as error,
+    ):
+        socket.receive_bytes()
+    assert error.value.code == 4401
+
+
 def test_changes_reach_other_participants(client: TestClient) -> None:
     board = new_board(client)
     with client.websocket_connect(f"/ws/boards/{board}") as a_ws:

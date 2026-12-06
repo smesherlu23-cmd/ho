@@ -17,17 +17,23 @@ export const SYNC_PATH = '/ws/boards';
 
 /**
  * Ключи localStorage и IndexedDB. Общий префикс отделяет данные приложения от соседних
- * на том же домене. Значения менять нельзя: иначе браузеры пользователей потеряют
- * сохранённую тему, вход без сети и локальные копии досок.
+ * на том же домене. Изменение ключа требует учитывать данные прежних версий.
  */
+const boardAccessPrefix = (userId: string) => `whatever-access-${userId}-`;
+const boardDocumentPrefix = (userId: string) => `whatever-board-user-${userId}:`;
+
 export const storageKeys = {
   theme: 'whatever-theme',
   /** Последний вошедший пользователь: с ним доски открываются без сети. */
   user: 'whatever-user',
   /** Права пользователя на доску, чтобы без сети открыть её в том же режиме. */
-  boardAccess: (userId: string, boardId: string) => `whatever-access-${userId}-${boardId}`,
-  /** Локальная копия документа доски (база IndexedDB). */
-  boardDocument: (boardId: string) => `whatever-board-${boardId}`,
+  boardAccessPrefix,
+  boardAccess: (userId: string, boardId: string) => `${boardAccessPrefix(userId)}${boardId}`,
+  /** Локальная копия документа и канал вкладок принадлежат конкретной учётной записи. */
+  boardDocumentPrefix,
+  boardDocument: (userId: string, boardId: string) => `${boardDocumentPrefix(userId)}${boardId}`,
   /** Показывать ли мини-карту на досках. */
   minimap: 'whatever-minimap',
+  /** Сохранённые цвета пользователя. */
+  savedColors: (userId: string) => `whatever-colors-${userId}`,
 } as const;
