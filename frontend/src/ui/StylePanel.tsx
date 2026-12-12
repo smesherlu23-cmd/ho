@@ -1,5 +1,5 @@
 import type { Arrangement, ArrangementOptions } from '../editor/arrangement';
-import type { MixedStyle } from '../editor/Editor';
+import type { BindingState, MixedStyle } from '../editor/Editor';
 import type { StyleProps } from '../model/style';
 import {
   FONT_FAMILIES,
@@ -70,10 +70,18 @@ export function StylePanel({
   userId,
   arrangement,
   rotation,
+  binding,
   onDetach,
 }: {
   style: MixedStyle;
   rotation?: { degrees: number; onChange: (degrees: number) => void };
+  binding?: {
+    start: BindingState;
+    end: BindingState;
+    toggle: (side: 'start' | 'end') => void;
+    auto: boolean;
+    setAuto: (enabled: boolean) => void;
+  };
   onDetach?: () => void;
   onChange: (patch: Partial<StyleProps>) => void;
   userId: string;
@@ -124,11 +132,42 @@ export function StylePanel({
           </div>
         </StyleSection>
       )}
-      {onDetach && (
+      {binding && (
         <StyleSection title="Привязка">
-          <button type="button" className={styles.detach} onClick={onDetach}>
-            Отвязать от фигур
-          </button>
+          {(['start', 'end'] as const).map((side) => {
+            const label = side === 'start' ? 'Начало' : 'Конец';
+            const action = binding[side] === 'bound' ? 'Отвязать' : 'Привязать';
+            return (
+              <div key={side} className={styles.endpoint}>
+                {label}
+                {binding[side] === 'free' ? (
+                  <span>Свободно</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.detach}
+                    aria-label={action + ' ' + label.toLowerCase()}
+                    onClick={() => binding.toggle(side)}
+                  >
+                    {action}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {onDetach && (
+            <button type="button" className={styles.detach} onClick={onDetach}>
+              Отвязать от фигур
+            </button>
+          )}
+          <label className={styles.endpoint}>
+            Автопривязка на доске
+            <input
+              type="checkbox"
+              checked={binding.auto}
+              onChange={(event) => binding.setAuto(event.target.checked)}
+            />
+          </label>
         </StyleSection>
       )}
       {arrangement && arrangement.count >= 2 && <ArrangementControls {...arrangement} />}

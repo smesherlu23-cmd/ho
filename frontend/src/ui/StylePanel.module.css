@@ -82,3 +82,18 @@
 .detach:hover {
   background: var(--bg-hover);
 }
+
+.endpoint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.endpoint .detach {
+  flex: 0 0 104px;
+}
+
+.endpoint span {
+  color: var(--text-muted);
+}

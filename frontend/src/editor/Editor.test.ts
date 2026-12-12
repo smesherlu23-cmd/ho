@@ -684,6 +684,25 @@ describe('Editor', () => {
     expect(arrows(editor.doc)[0]?.end.shapeId).toBe(b.id);
   });
 
+  it.each(['arrow', 'line'] as const)(
+    'unbinds and reattaches one end of an existing %s',
+    (tool) => {
+      const editor = new Editor();
+      editor.doc.add(rectangle('a', 0, 0));
+      editor.doc.add(rectangle('b', 300, 0));
+      editor.setTool(tool);
+      drag(editor, [50, 50], [350, 50]);
+      editor.setAutoBind(false);
+      editor.toggleBinding('start');
+      expect(editor.getState()).toMatchObject({ startBinding: 'near', endBinding: 'bound' });
+      expect(defined(arrows(editor.doc)[0]).start).toEqual({ x: 100, y: 50 });
+      editor.toggleBinding('start');
+      expect(defined(arrows(editor.doc)[0]).start.shapeId).toBe('a');
+      editor.undo();
+      expect(editor.getState().startBinding).toBe('near');
+    },
+  );
+
   it('drops an arrow that was only clicked', () => {
     const editor = new Editor();
     editor.setTool('arrow');

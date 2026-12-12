@@ -170,6 +170,17 @@ export function BoardView({
                         onChange: (degrees) => editor.setRotation(degrees),
                       }
                 }
+                binding={
+                  state.startBinding && state.endBinding
+                    ? {
+                        start: state.startBinding,
+                        end: state.endBinding,
+                        toggle: (side) => editor.toggleBinding(side),
+                        auto: state.autoBind,
+                        setAuto: (enabled) => editor.setAutoBind(enabled),
+                      }
+                    : undefined
+                }
                 onDetach={state.canDetach ? () => editor.detachArrow() : undefined}
                 onChange={(patch) => editor.setStyle(patch)}
                 arrangement={{

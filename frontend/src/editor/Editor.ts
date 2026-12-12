@@ -149,7 +149,11 @@ type Interaction =
   | { type: 'comment'; at: Point }
   | { type: 'draw' };
 
+export type BindingState = 'bound' | 'near' | 'free';
+
 export interface EditorState {
+  startBinding: BindingState | null;
+  endBinding: BindingState | null;
   readOnly: boolean;
   /** Открытая страница доски. */
   pageId: string;
@@ -277,6 +281,8 @@ export class Editor {
       smartDrawing: this.smartDrawing,
       autoBind: this.autoBind,
       rotation: single && !isArrow(single) ? (single.rotation ?? 0) : null,
+      startBinding: this.bindingState('start'),
+      endBinding: this.bindingState('end'),
       canDetach: !!single && isArrow(single) && !!(single.start.shapeId ?? single.end.shapeId),
       arrowStyle: this.arrowStyle,
       selectionStyle: style,
@@ -459,6 +465,26 @@ export class Editor {
   setAutoBind(enabled: boolean): void {
     this.autoBind = enabled;
     this.emit();
+  }
+
+  private bindingState(side: 'start' | 'end'): BindingState | null {
+    const arrow = this.selectedArrow();
+    if (!arrow) return null;
+    if (arrow[side].shapeId) return 'bound';
+    const other = arrow[side === 'start' ? 'end' : 'start'];
+    return this.bindTargetAt(arrow[side], other.shapeId) ? 'near' : 'free';
+  }
+
+  toggleBinding(side: 'start' | 'end'): void {
+    const arrow = this.selectedArrow();
+    if (!arrow) return;
+    const point = resolveArrow(arrow, this.lookup)[side];
+    const other = arrow[side === 'start' ? 'end' : 'start'];
+    const target = arrow[side].shapeId ? undefined : this.bindTargetAt(point, other.shapeId);
+    if (!target && !arrow[side].shapeId) return;
+    this.doc.stopCapturing();
+    this.doc.update(arrow.id, { [side]: target ? bindEnd(target, point) : point });
+    this.doc.stopCapturing();
   }
 
   detachArrow(): void {
