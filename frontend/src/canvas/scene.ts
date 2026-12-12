@@ -2,6 +2,7 @@ import type { ElementSource } from '../model/document';
 import {
   type ArrowPath,
   arrowPath,
+  center,
   distance,
   elementBounds,
   intersects,
@@ -130,6 +131,15 @@ function drawPath(ctx: CanvasRenderingContext2D, el: ShapeElement, theme: Theme)
   applyLine(ctx, line);
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** Применяется внутри пары save/restore фигуры и её выделения. */
+export function rotateContext(ctx: CanvasRenderingContext2D, shape: ShapeElement): void {
+  if (!shape.rotation) return;
+  const c = center(shape);
+  ctx.translate(c.x, c.y);
+  ctx.rotate((shape.rotation * Math.PI) / 180);
+  ctx.translate(-c.x, -c.y);
 }
 
 function drawShape(
@@ -433,6 +443,13 @@ export function drawScene(
     if (viewport && !intersects(viewport, elementBounds(el, lookup))) continue;
     const editing = el.id === editingId;
     if (isArrow(el)) drawArrow(ctx, el, arrowPath(el, lookup), editing, theme);
-    else drawShape(ctx, el, editing, theme, images);
+    else {
+      if (el.rotation) {
+        ctx.save();
+        rotateContext(ctx, el);
+      }
+      drawShape(ctx, el, editing, theme, images);
+      if (el.rotation) ctx.restore();
+    }
   }
 }

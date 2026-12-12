@@ -1,6 +1,6 @@
 import type { CommentThread, ElementAnchor } from '../api';
-import { elementBounds } from '../model/geometry';
-import type { BoardElement, Bounds, Point } from '../model/types';
+import { elementBounds, toLocal, toWorld } from '../model/geometry';
+import { type BoardElement, type Bounds, type Point, isArrow } from '../model/types';
 
 type Lookup = (id: string) => BoardElement | undefined;
 
@@ -12,7 +12,8 @@ function fraction(value: number, start: number, size: number): number {
 
 /** Метка на элементе в точке point: место на нём в долях его ширины и высоты. */
 export function anchorAt(element: BoardElement, point: Point, lookup: Lookup): ElementAnchor {
-  const b = elementBounds(element, lookup);
+  const b = isArrow(element) ? elementBounds(element, lookup) : element;
+  if (!isArrow(element)) point = toLocal(element, point);
   return { id: element.id, x: fraction(point.x, b.x, b.w), y: fraction(point.y, b.y, b.h) };
 }
 
@@ -31,5 +32,7 @@ export function pinPoint(
   const anchor = thread.element;
   const element = anchor ? lookup(anchor.id) : undefined;
   if (!anchor || element?.page !== thread.page) return { x: thread.x, y: thread.y };
-  return pointOn(elementBounds(element, lookup), anchor);
+  return isArrow(element)
+    ? pointOn(elementBounds(element, lookup), anchor)
+    : toWorld(element, pointOn(element, anchor));
 }

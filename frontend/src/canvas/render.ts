@@ -4,7 +4,7 @@ import { elementBounds, resolveArrow } from '../model/geometry';
 import { isArrow } from '../model/types';
 import { screenToWorld, worldToScreen } from './camera';
 import { drawGrid } from './grid';
-import { type ImageLookup, type Theme, drawScene, polyline } from './scene';
+import { type ImageLookup, type Theme, drawScene, polyline, rotateContext } from './scene';
 
 const HANDLE_PX = 8;
 const PEER_LABEL_FONT_SIZE = 12;
@@ -19,7 +19,10 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
     const el = editor.page.get(id);
     if (!el || isArrow(el)) continue;
     const pad = 4 / zoom;
+    ctx.save();
+    rotateContext(ctx, el);
     ctx.strokeRect(el.x - pad, el.y - pad, el.w + pad * 2, el.h + pad * 2);
+    ctx.restore();
   }
   ctx.setLineDash([]);
 
@@ -30,10 +33,31 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
     ctx.strokeRect(point.x - size / 2, point.y - size / 2, size, size);
   }
 
+  const rotation = editor.rotationHandle();
+  if (rotation) {
+    const { top, point } = rotation;
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 9 / zoom, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 4.5 / zoom, -Math.PI / 2, Math.PI);
+    ctx.lineTo(point.x - 7 / zoom, point.y + 2.5 / zoom);
+    ctx.moveTo(point.x - 4.5 / zoom, point.y);
+    ctx.lineTo(point.x - 2 / zoom, point.y + 2.5 / zoom);
+    ctx.stroke();
+  }
+
   const arrow = editor.selectedArrow();
   if (arrow) {
-    const { start, end } = resolveArrow(arrow, lookup);
-    for (const p of [start, end]) {
+    const endpoints = resolveArrow(arrow, lookup);
+    for (const side of ['start', 'end'] as const) {
+      const p = endpoints[side];
+      ctx.fillStyle = arrow[side].shapeId ? theme.selection : theme.handleFill;
       ctx.beginPath();
       ctx.arc(p.x, p.y, size / 2 + 1 / zoom, 0, Math.PI * 2);
       ctx.fill();

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
+import { elementBounds, resolveArrow } from '../model/geometry';
 import { BoardDocument } from '../model/document';
 import { arrows, defined, fileId, shapes, takeTwo } from '../testing/helpers';
 import {
@@ -594,6 +595,75 @@ describe('Editor', () => {
     expect(editor.selection.size).toBe(2);
     expect(editor.marquee).toBeNull();
   });
+
+  it('rotates about the centre, updates hit testing and resizes along the rotated axes', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('a', 100, 100), w: 200 });
+    editor.select(['a']);
+    drag(editor, [200, 70], [280, 155], true);
+    expect(editor.getState().rotation).toBe(90);
+    expect(editor.elementAt({ x: 200, y: 65 })?.id).toBe('a');
+    expect(editor.elementAt({ x: 110, y: 150 })).toBeUndefined();
+    const shape = defined(shapes(editor.doc)[0]);
+    const bounds = elementBounds(shape, () => undefined);
+    expect(bounds.x).toBeCloseTo(150);
+    expect(bounds.y).toBeCloseTo(50);
+    expect(bounds.w).toBeCloseTo(100);
+    expect(bounds.h).toBeCloseTo(200);
+    drag(editor, [200, 250], [200, 300]);
+    expect(editor.doc.get('a')).toMatchObject({ x: 75, y: 125, w: 250, h: 100, rotation: 90 });
+    editor.undo();
+    expect(editor.doc.get('a')).toEqual(shape);
+    editor.undo();
+    expect(editor.getState().rotation).toBe(0);
+  });
+
+  it('keeps the visible endpoints when detaching a link from a rotated shape', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('a', 0, 0), w: 200 });
+    editor.setTool('arrow');
+    drag(editor, [100, 50], [400, 50]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    editor.select(['a']);
+    editor.setRotation(-270);
+    const shown = resolveArrow(arrow, (id) => editor.doc.get(id));
+    expect(shown.start.x).toBeCloseTo(150);
+    expect(shown.start.y).toBeCloseTo(50);
+    editor.select([arrow.id]);
+    editor.detachArrow();
+    expect(editor.getState().canDetach).toBe(false);
+    expect(editor.doc.get(arrow.id)).toEqual({ ...arrow, ...shown });
+    editor.undo();
+    expect(editor.doc.get(arrow.id)).toEqual(arrow);
+  });
+
+  it.each(['line', 'arrow'] as const)(
+    'supports free endpoints and temporary Alt for %s',
+    (tool) => {
+      const editor = new Editor();
+      editor.doc.add(rectangle('a', 0, 0));
+      editor.doc.add(rectangle('b', 300, 0));
+      editor.setAutoBind(false);
+      editor.setTool(tool);
+      drag(editor, [30, 30], [340, 30]);
+      const first = defined(arrows(editor.doc)[0]);
+      expect(first.start).toEqual({ x: 30, y: 30 });
+      expect(first.end).toEqual({ x: 340, y: 30 });
+      editor.setAutoBind(true);
+      editor.setTool(tool);
+      editor.pointerDown({ x: 40, y: 60 }, { alt: true });
+      editor.pointerMove({ x: 360, y: 60 });
+      editor.pointerUp();
+      const second = defined(arrows(editor.doc)[1]);
+      expect(second.start).toEqual({ x: 40, y: 60 });
+      expect(second.end.shapeId).toBe('b');
+      editor.pointerDown(resolveArrow(second, (id) => editor.doc.get(id)).end);
+      editor.pointerMove({ x: 310, y: 60 });
+      editor.updateArrowEnd(true);
+      editor.pointerUp();
+      expect(defined(arrows(editor.doc)[1]).end).toEqual({ x: 310, y: 60 });
+    },
+  );
 
   it('binds an arrow to the shapes it starts and ends on', () => {
     const editor = new Editor();

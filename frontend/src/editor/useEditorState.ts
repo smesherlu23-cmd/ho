@@ -7,6 +7,9 @@ function same(a: EditorState, b: EditorState): boolean {
     a.pageId === b.pageId &&
     a.tool === b.tool &&
     a.smartDrawing === b.smartDrawing &&
+    a.autoBind === b.autoBind &&
+    a.canDetach === b.canDetach &&
+    a.rotation === b.rotation &&
     a.arrowStyle === b.arrowStyle &&
     a.selectionStyle === b.selectionStyle &&
     a.arrangeableCount === b.arrangeableCount &&

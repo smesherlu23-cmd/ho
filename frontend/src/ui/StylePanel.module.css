@@ -41,3 +41,44 @@
   background: var(--bg-active);
   color: var(--text-on-active);
 }
+
+.rotation {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.rotation label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.rotation input {
+  width: 58px;
+  text-align: center;
+}
+
+.rotation button,
+.rotation input,
+.detach {
+  flex: 1;
+  padding: 6px 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.rotation button,
+.detach {
+  cursor: pointer;
+}
+
+.rotation button:hover,
+.detach:hover {
+  background: var(--bg-hover);
+}

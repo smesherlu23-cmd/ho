@@ -60,6 +60,8 @@ export function Toolbar({
   onChange,
   smartDrawing,
   onSmartDrawingChange,
+  autoBind,
+  onAutoBindChange,
   arrowStyle,
   onArrowStyleChange,
   shapesOpen,
@@ -71,6 +73,8 @@ export function Toolbar({
   tool: Tool;
   onChange: (tool: Tool) => void;
   smartDrawing: boolean;
+  autoBind: boolean;
+  onAutoBindChange: (enabled: boolean) => void;
   onSmartDrawingChange: (enabled: boolean) => void;
   /** Вид новых стрелок и линий. Выделенные меняет панель «Оформление». */
   arrowStyle: ArrowStyle;
@@ -126,6 +130,23 @@ export function Toolbar({
             onChange={(e) => onSmartDrawingChange(e.target.checked)}
           />
           Умное рисование
+        </label>
+      )}
+      {(tool === 'arrow' || tool === 'line' || (tool === 'pen' && smartDrawing)) && (
+        <label
+          className={styles.switch}
+          title="Привязывать концы к фигурам. Для свободного конца линии или стрелки удерживайте Alt"
+        >
+          <input
+            type="checkbox"
+            role="switch"
+            checked={autoBind}
+            onChange={(event) => {
+              onAutoBindChange(event.target.checked);
+              event.target.blur();
+            }}
+          />
+          Привязка
         </label>
       )}
       {(tool === 'arrow' || tool === 'line') && (

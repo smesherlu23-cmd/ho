@@ -103,11 +103,12 @@ export function Board({
     // Положения указателя копятся до ближайшего кадра и отдаются редактору разом.
     let moves: Point[] = [];
     let moveShift = false;
+    let moveAlt = false;
     const flushMoves = () => {
       if (moves.length === 0) return;
       const batch = moves;
       moves = [];
-      editor.pointerMoves(batch, { shift: moveShift });
+      editor.pointerMoves(batch, { shift: moveShift, alt: moveAlt });
     };
 
     // Кадр запрашивается, только когда есть что рисовать: в простое поток не просыпается.
@@ -184,7 +185,7 @@ export function Board({
       canvas.setPointerCapture(e.pointerId);
       // Движения до нажатия относятся к прошлому жесту (или к наведению), а не к новому.
       flushMoves();
-      editor.pointerDown(local(e), { button: e.button, shift: e.shiftKey });
+      editor.pointerDown(local(e), { button: e.button, shift: e.shiftKey, alt: e.altKey });
     };
     const onPointerMove = (e: PointerEvent) => {
       // Берём все промежуточные точки, которые браузер склеил в одно событие.
@@ -192,6 +193,7 @@ export function Board({
       const coalesced = 'getCoalescedEvents' in e ? e.getCoalescedEvents() : [];
       for (const ev of coalesced.length > 0 ? coalesced : [e]) moves.push(local(ev));
       moveShift = e.shiftKey;
+      moveAlt = e.altKey;
       scheduleFrame();
     };
     const onPointerUp = () => {
@@ -267,9 +269,15 @@ export function Board({
 
     const onKey = (e: KeyboardEvent) => {
       if (notForBoard(e)) return;
+      if (e.key === 'Alt') {
+        flushMoves();
+        editor.updateArrowEnd(e.altKey);
+        return;
+      }
       if (e.key === 'Shift') {
         flushMoves();
         editor.updateMoveSnap(e.shiftKey);
+        editor.updateRotation(e.shiftKey);
         return;
       }
       if (e.code === 'Space') {

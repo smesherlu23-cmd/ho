@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { worldToScreen } from '../canvas/camera';
-import { arrowPath, labelAnchor } from '../model/geometry';
+import { arrowPath, labelAnchor, toWorld, center as boxCenter } from '../model/geometry';
 import { shapeSpec } from '../model/shapes';
 import { fontStack, textStyleOf } from '../model/style';
 import {
@@ -134,7 +134,12 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   const { box } = frame;
   // Повёрнутое поле: до поворота его ширина — высота полосы, высота — её ширина.
   const [w, h] = frame.vertical ? [box.h, box.w] : [box.w, box.h];
-  const center = worldToScreen(editor.camera, { x: box.x + box.w / 2, y: box.y + box.h / 2 });
+  const position = boxCenter(box);
+  const center = worldToScreen(
+    editor.camera,
+    isArrow(element) ? position : toWorld(element, position),
+  );
+  const angle = (isArrow(element) ? 0 : (element.rotation ?? 0)) - (frame.vertical ? 90 : 0);
   const lines = lineCount(value, frame, w);
 
   const style: CSSProperties = {
@@ -149,7 +154,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     lineHeight: `${frame.lineHeight * zoom}px`,
     textAlign: frame.align,
     paddingTop: (frame.top ?? Math.max(0, (h - frame.lineHeight * lines) / 2)) * zoom,
-    transform: frame.vertical ? 'rotate(-90deg)' : undefined,
+    transform: angle ? `rotate(${angle}deg)` : undefined,
     // Цвет по умолчанию берётся из темы, как на холсте.
     color: frame.color === DEFAULT_STROKE ? 'var(--shape-stroke)' : frame.color,
     background: frame.opaque ? 'var(--canvas-bg)' : undefined,

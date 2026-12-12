@@ -14,13 +14,17 @@ import { cloneElements } from '../model/clone';
 import { BoardDocument, type ElementSource } from '../model/document';
 import {
   bindEnd,
+  center,
   contains,
+  containsElement,
   contentBounds,
   distance,
   elementBounds,
   intersects,
   normalizeBounds,
   resolveArrow,
+  rotatePoint,
+  toWorld,
 } from '../model/geometry';
 import { newId } from '../model/ids';
 import { bindTargetAt, elementAt, hasText } from '../model/queries';
@@ -107,9 +111,18 @@ const FIT_PADDING_PX = 48;
 /** Насколько точка должна отстоять от края окна, чтобы считаться видной. */
 const SHOW_MARGIN_PX = 64;
 
+function normalizeRotation(degrees: number): number {
+  return ((Math.round(degrees) % 360) + 360) % 360;
+}
+
+function direction(pivot: Point, point: Point): number {
+  return (Math.atan2(point.y - pivot.y, point.x - pivot.x) * 180) / Math.PI;
+}
+
 export interface PointerInput {
   button?: number;
   shift?: boolean;
+  alt?: boolean;
 }
 
 type Interaction =
@@ -127,9 +140,10 @@ type Interaction =
       deselectOnClick?: string;
       carried: ReadonlyMap<string, string>;
     }
+  | { type: 'rotate'; id: string; pivot: Point; offset: number; current: Point }
   | { type: 'resize'; id: string; handle: Handle; start: Bounds; origin: Point }
   | { type: 'create'; id: string; origin: Point }
-  | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean }
+  | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean; current?: Point }
   | { type: 'marquee'; origin: Point; current: Point; base: Set<string> }
   /** Метка обсуждения встанет, когда кнопку отпустят. */
   | { type: 'comment'; at: Point }
@@ -141,6 +155,9 @@ export interface EditorState {
   pageId: string;
   tool: Tool;
   smartDrawing: boolean;
+  autoBind: boolean;
+  rotation: number | null;
+  canDetach: boolean;
   /** Вид новых стрелок и линий. */
   arrowStyle: ArrowStyle;
   /** Оформление выделенного или null, если у выделенного оформлять нечего. */
@@ -170,6 +187,7 @@ export class Editor {
   spaceHeld = false;
   /** Умное рисование: каждый штрих превращается в ровную фигуру, если он на неё похож. */
   smartDrawing = true;
+  autoBind = true;
   arrowStyle: ArrowStyle = DEFAULT_ARROW_STYLE;
   /**
    * Оформление выделенного и то, из чего оно посчитано: выделение и снимок страницы
@@ -251,11 +269,15 @@ export class Editor {
 
   getState(): EditorState {
     const { style, arrangeableCount } = this.selectionFormatting();
+    const single = this.singleSelected();
     return {
       readOnly: this.readOnly,
       pageId: this.pageId,
       tool: this.tool,
       smartDrawing: this.smartDrawing,
+      autoBind: this.autoBind,
+      rotation: single && !isArrow(single) ? (single.rotation ?? 0) : null,
+      canDetach: !!single && isArrow(single) && !!(single.start.shapeId ?? single.end.shapeId),
       arrowStyle: this.arrowStyle,
       selectionStyle: style,
       arrangeableCount,
@@ -408,7 +430,7 @@ export class Editor {
       return !containers.some(
         (frame) =>
           frame.id !== el.id &&
-          contains(frame, bounds) &&
+          containsElement(frame, el, this.lookup) &&
           // Равные рамки независимы: ни одна не может переносить другую.
           (frame.w > bounds.w || frame.h > bounds.h || !containerIds.has(el.id)),
       );
@@ -431,6 +453,29 @@ export class Editor {
         if (delta) this.moveElement(id, delta.x, delta.y);
       }
     });
+    this.doc.stopCapturing();
+  }
+
+  setAutoBind(enabled: boolean): void {
+    this.autoBind = enabled;
+    this.emit();
+  }
+
+  detachArrow(): void {
+    const arrow = this.selectedArrow();
+    if (!arrow || !(arrow.start.shapeId || arrow.end.shapeId)) return;
+    this.doc.stopCapturing();
+    this.doc.update(arrow.id, resolveArrow(arrow, this.lookup));
+    this.doc.stopCapturing();
+  }
+
+  setRotation(degrees: number): void {
+    const shape = this.singleSelected();
+    if (!shape || isArrow(shape) || this.readOnly || !Number.isFinite(degrees)) return;
+    const rotation = normalizeRotation(degrees);
+    if ((shape.rotation ?? 0) === rotation) return;
+    this.doc.stopCapturing();
+    this.doc.update(shape.id, { rotation });
     this.doc.stopCapturing();
   }
 
@@ -588,7 +633,14 @@ export class Editor {
       sw: { x: xs.w, y: ys.s },
       w: { x: xs.w, y: ys.c },
     };
-    return HANDLES.map((handle) => ({ handle, point: at[handle] }));
+    return HANDLES.map((handle) => ({ handle, point: toWorld(el, at[handle]) }));
+  }
+
+  rotationHandle(): { top: Point; point: Point } | undefined {
+    const el = this.singleSelected();
+    if (!el || isArrow(el) || this.readOnly || this.tool !== 'select') return;
+    const top = { x: el.x + el.w / 2, y: el.y };
+    return { top: toWorld(el, top), point: toWorld(el, { x: top.x, y: top.y - this.px(30) }) };
   }
 
   private handleAt(world: Point): Handle | undefined {
@@ -638,7 +690,7 @@ export class Editor {
 
     const { tool } = this;
     if (tool === 'pen') this.beginStroke(world);
-    else if (tool === 'arrow' || tool === 'line') this.beginArrow(world);
+    else if (tool === 'arrow' || tool === 'line') this.beginArrow(world, input.alt ?? false);
     else if (tool === 'select') this.beginSelect(world, input.shift ?? false);
     else if (tool === 'comment') this.interaction = { type: 'comment', at: world };
     else if (isShapeTool(tool)) this.beginCreate(tool, world);
@@ -680,9 +732,9 @@ export class Editor {
     this.emit();
   }
 
-  private beginArrow(world: Point): void {
+  private beginArrow(world: Point, alt: boolean): void {
     const id = newId();
-    const target = this.bindTargetAt(world);
+    const target = this.autoBind && !alt ? this.bindTargetAt(world) : undefined;
     const start: ArrowEnd = target ? bindEnd(target, world) : world;
     this.doc.add({
       id,
@@ -707,8 +759,20 @@ export class Editor {
       this.interaction = { type: 'arrowEnd', ...arrowEnd, created: false };
       return;
     }
-    const handle = this.handleAt(world);
     const single = this.singleSelected();
+    const rotation = this.rotationHandle();
+    if (single && !isArrow(single) && rotation && distance(world, rotation.point) <= this.px(11)) {
+      const pivot = center(single);
+      this.interaction = {
+        type: 'rotate',
+        id: single.id,
+        pivot,
+        current: world,
+        offset: (single.rotation ?? 0) - direction(pivot, world),
+      };
+      return;
+    }
+    const handle = this.handleAt(world);
     if (handle && single && !isArrow(single)) {
       this.interaction = {
         type: 'resize',
@@ -779,6 +843,10 @@ export class Editor {
         it.current = world;
         this.updateMoveSnap(input.shift ?? false);
         return;
+      case 'rotate':
+        it.current = world;
+        this.updateRotation(input.shift ?? false);
+        return;
       case 'resize':
         this.resize(it, world, input.shift ?? false);
         return;
@@ -787,16 +855,10 @@ export class Editor {
         this.doc.update(it.id, b);
         return;
       }
-      case 'arrowEnd': {
-        const arrow = this.arrow(it.id);
-        if (!arrow) return;
-        const other = arrow[it.which === 'start' ? 'end' : 'start'];
-        const target = this.bindTargetAt(world, other.shapeId);
-        this.doc.update(it.id, {
-          [it.which]: target ? bindEnd(target, world) : { x: world.x, y: world.y },
-        });
+      case 'arrowEnd':
+        it.current = world;
+        this.updateArrowEnd(input.alt ?? false);
         return;
-      }
       case 'draw':
         this.stroke?.push(world);
         this.emit();
@@ -814,6 +876,26 @@ export class Editor {
         return;
       }
     }
+  }
+
+  updateArrowEnd(alt: boolean): void {
+    const it = this.interaction;
+    if (it.type !== 'arrowEnd' || !it.current || this.readOnly) return;
+    const arrow = this.arrow(it.id);
+    if (!arrow) return;
+    const other = arrow[it.which === 'start' ? 'end' : 'start'];
+    const target = this.autoBind && !alt ? this.bindTargetAt(it.current, other.shapeId) : undefined;
+    this.doc.update(it.id, { [it.which]: target ? bindEnd(target, it.current) : it.current });
+  }
+
+  updateRotation(shift: boolean): void {
+    const it = this.interaction;
+    if (it.type !== 'rotate' || this.readOnly || distance(it.pivot, it.current) < this.px(1))
+      return;
+    const degrees = direction(it.pivot, it.current) + it.offset;
+    const rotation = normalizeRotation(shift ? Math.round(degrees / 15) * 15 : degrees);
+    const shape = this.shape(it.id);
+    if (shape && (shape.rotation ?? 0) !== rotation) this.doc.update(it.id, { rotation });
   }
 
   /** Пересчитываем с начала жеста: Shift можно переключать даже на неподвижном указателе. */
@@ -865,7 +947,7 @@ export class Editor {
     this.stroke = null;
     if (!stroke || stroke.length < 2) return;
     const result = this.smartDrawing ? recognize(stroke) : null;
-    commitStroke(this.doc, this.pageId, stroke, result, this.camera.zoom);
+    commitStroke(this.doc, this.pageId, stroke, result, this.camera.zoom, this.autoBind);
   }
 
   private finishCreate(id: string, origin: Point): void {
@@ -914,8 +996,7 @@ export class Editor {
     if (containers.length === 0) return carried;
     for (const el of this.page.list()) {
       if (selection.has(el.id)) continue;
-      const bounds = elementBounds(el, this.lookup);
-      const container = containers.find((candidate) => contains(candidate, bounds));
+      const container = containers.find((candidate) => containsElement(candidate, el, this.lookup));
       if (container) carried.set(el.id, container.id);
     }
     return carried;
@@ -956,9 +1037,13 @@ export class Editor {
     world: Point,
     shift: boolean,
   ): void {
-    const keepRatio = shift !== (this.shape(it.id)?.kind === 'image');
-    const dx = world.x - it.origin.x;
-    const dy = world.y - it.origin.y;
+    const shape = this.shape(it.id);
+    if (!shape) return;
+    const keepRatio = shift !== (shape.kind === 'image');
+    const angle = shape.rotation ?? 0;
+    const local = rotatePoint(world, it.origin, -angle);
+    const dx = local.x - it.origin.x;
+    const dy = local.y - it.origin.y;
     let { x, y, w, h } = it.start;
     if (it.handle.includes('w')) {
       x += dx;
@@ -986,7 +1071,15 @@ export class Editor {
       y += h;
       h = -h;
     }
-    this.doc.update(it.id, { x, y, w: Math.max(w, MIN_SIZE), h: Math.max(h, MIN_SIZE) });
+    w = Math.max(w, MIN_SIZE);
+    h = Math.max(h, MIN_SIZE);
+    if (angle) {
+      // Переносим новый центр обратно в координаты доски, сохраняя противоположную ручку.
+      const c = rotatePoint(center({ x, y, w, h }), center(it.start), angle);
+      x = c.x - w / 2;
+      y = c.y - h / 2;
+    }
+    this.doc.update(it.id, { x, y, w, h });
   }
 
   /** Файл картинки или вложения под указателем: его открывают двойным щелчком. */

@@ -51,6 +51,49 @@ export function center(b: Bounds): Point {
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
 }
 
+/** Поворот в системе координат холста, где ось Y направлена вниз. */
+export function rotatePoint(point: Point, pivot: Point, degrees: number): Point {
+  if (!degrees) return point;
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const x = point.x - pivot.x;
+  const y = point.y - pivot.y;
+  return { x: pivot.x + x * cos - y * sin, y: pivot.y + x * sin + y * cos };
+}
+
+export function toLocal(shape: ShapeElement, point: Point): Point {
+  return shape.rotation ? rotatePoint(point, center(shape), -shape.rotation) : point;
+}
+
+export function toWorld(shape: ShapeElement, point: Point): Point {
+  return shape.rotation ? rotatePoint(point, center(shape), shape.rotation) : point;
+}
+
+function rotatedBounds(box: Bounds, pivot: Point, degrees: number): Bounds {
+  const c = rotatePoint(center(box), pivot, degrees);
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const w = box.w * cos + box.h * sin;
+  const h = box.w * sin + box.h * cos;
+  return { x: c.x - w / 2, y: c.y - h / 2, w, h };
+}
+
+/** Проверяем вложение в системе координат рамки. */
+export function containsElement(
+  frame: ShapeElement,
+  el: BoardElement,
+  lookup: ElementLookup,
+): boolean {
+  if (!frame.rotation) return contains(frame, elementBounds(el, lookup));
+  const box = isArrow(el) ? elementBounds(el, lookup) : el;
+  const c = toLocal(frame, center(box));
+  const angle = (isArrow(el) ? 0 : (el.rotation ?? 0)) - frame.rotation;
+  const bounds = rotatedBounds(box, center(box), angle);
+  return contains(frame, { ...bounds, x: c.x - bounds.w / 2, y: c.y - bounds.h / 2 });
+}
+
 /** Наименьшая рамка, содержащая обе рамки. */
 export function union(a: Bounds, b: Bounds): Bounds {
   const x = Math.min(a.x, b.x);
@@ -125,8 +168,9 @@ function hullOf(shape: ShapeElement): Hull {
 /** Точка на границе фигуры по направлению из её центра к точке toward. */
 export function boundaryPoint(shape: ShapeElement, toward: Point): Point {
   const c = center(shape);
-  const dx = toward.x - c.x;
-  const dy = toward.y - c.y;
+  const local = toLocal(shape, toward);
+  const dx = local.x - c.x;
+  const dy = local.y - c.y;
   const hw = shape.w / 2;
   const hh = shape.h / 2;
   if ((dx === 0 && dy === 0) || hw === 0 || hh === 0) return c;
@@ -145,7 +189,7 @@ export function boundaryPoint(shape: ShapeElement, toward: Point): Point {
         dy === 0 ? Infinity : hh / Math.abs(dy),
       );
   }
-  return { x: c.x + dx * t, y: c.y + dy * t };
+  return toWorld(shape, { x: c.x + dx * t, y: c.y + dy * t });
 }
 
 /** Привязывает ли фигура конец стрелки к точке на своей оси, а не к краю. */
@@ -160,14 +204,17 @@ export function isAnchored(shape: ShapeElement): boolean {
 export function bindEnd(shape: ShapeElement, world: Point): ArrowEnd {
   const end: ArrowEnd = { x: world.x, y: world.y, shapeId: shape.id };
   if (!isAnchored(shape) || shape.h === 0) return end;
-  const fy = Math.max(0, Math.min(1, (world.y - shape.y) / shape.h));
+  const fy = Math.max(0, Math.min(1, (toLocal(shape, world).y - shape.y) / shape.h));
   return { ...end, anchor: { x: 0.5, y: fy } };
 }
 
 /** Точка привязки на оси фигуры или null, если конец цепляется к краю фигуры. */
 function anchorPoint(shape: ShapeElement, end: ArrowEnd): Point | null {
   if (!end.anchor || !isAnchored(shape)) return null;
-  return { x: shape.x + shape.w * end.anchor.x, y: shape.y + shape.h * end.anchor.y };
+  return toWorld(shape, {
+    x: shape.x + shape.w * end.anchor.x,
+    y: shape.y + shape.h * end.anchor.y,
+  });
 }
 
 /** Внутри ли точка выпуклого многоугольника, обходимого по часовой стрелке (на экране). */
@@ -240,7 +287,11 @@ function elbowPath(
   // Фигуры стоят почти на одной линии: вместо мелкой ступеньки стрелка идёт прямо,
   // а привязанный конец сдвигается вдоль стороны фигуры.
   const axis = horizontal ? 'y' : 'x';
-  if (Math.abs(end[axis] - start[axis]) <= ELBOW_STRAIGHTEN && (endShape ?? startShape)) {
+  if (
+    Math.abs(end[axis] - start[axis]) <= ELBOW_STRAIGHTEN &&
+    (endShape ?? startShape) &&
+    !(endShape ?? startShape)?.rotation
+  ) {
     if (endShape) end[axis] = start[axis];
     else start[axis] = end[axis];
     return { start, bends: [], end };
@@ -330,7 +381,10 @@ export function resolveArrow(
 }
 
 export function elementBounds(el: BoardElement, lookup: ElementLookup): Bounds {
-  if (!isArrow(el)) return { x: el.x, y: el.y, w: el.w, h: el.h };
+  if (!isArrow(el)) {
+    if (el.rotation) return rotatedBounds(el, center(el), el.rotation);
+    return { x: el.x, y: el.y, w: el.w, h: el.h };
+  }
   const path = arrowPath(el, lookup);
   const line = boundsOf(pathVertices(path));
   const label = arrowLabelBounds(el, path);
@@ -349,7 +403,8 @@ export function contentBounds(
   for (const el of elements) {
     let bounds = elementBounds(el, lookup);
     if (!isArrow(el) && el.kind !== 'path' && el.text) {
-      bounds = union(bounds, shapeSpec(el.kind).textBox(el));
+      const box = shapeSpec(el.kind).textBox(el);
+      bounds = union(bounds, el.rotation ? rotatedBounds(box, center(el), el.rotation) : box);
     }
     result = result ? union(result, bounds) : bounds;
   }
@@ -393,6 +448,7 @@ export function hitTest(
     const label = arrowLabelBounds(el, path);
     return label !== null && inside(p, label);
   }
+  p = toLocal(el, p);
   if (el.kind === 'path') {
     for (const [a, b] of segments(pathPoints(el))) {
       if (distanceToSegment(p, a, b) <= tolerance + PATH_HIT_SLACK) return true;

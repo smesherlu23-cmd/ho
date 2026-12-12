@@ -105,6 +105,8 @@ export function BoardView({
                   tool={state.tool}
                   onChange={(tool) => editor.setTool(tool)}
                   smartDrawing={state.smartDrawing}
+                  autoBind={state.autoBind}
+                  onAutoBindChange={(enabled) => editor.setAutoBind(enabled)}
                   onSmartDrawingChange={(enabled) => editor.setSmartDrawing(enabled)}
                   arrowStyle={state.arrowStyle}
                   onArrowStyleChange={(patch) => editor.setArrowStyle(patch)}
@@ -152,18 +154,30 @@ export function BoardView({
               onClose={() => setShapesOpen(false)}
             />
           )}
-          {!state.readOnly && (state.selectionStyle !== null || state.arrangeableCount >= 2) && (
-            <StylePanel
-              key={userId}
-              userId={userId}
-              style={state.selectionStyle ?? {}}
-              onChange={(patch) => editor.setStyle(patch)}
-              arrangement={{
-                count: state.arrangeableCount,
-                onArrange: (command, options) => editor.arrangeSelection(command, options),
-              }}
-            />
-          )}
+          {!state.readOnly &&
+            (state.selectionStyle !== null ||
+              state.arrangeableCount >= 2 ||
+              state.rotation !== null) && (
+              <StylePanel
+                key={userId}
+                userId={userId}
+                style={state.selectionStyle ?? {}}
+                rotation={
+                  state.rotation === null
+                    ? undefined
+                    : {
+                        degrees: state.rotation,
+                        onChange: (degrees) => editor.setRotation(degrees),
+                      }
+                }
+                onDetach={state.canDetach ? () => editor.detachArrow() : undefined}
+                onChange={(patch) => editor.setStyle(patch)}
+                arrangement={{
+                  count: state.arrangeableCount,
+                  onArrange: (command, options) => editor.arrangeSelection(command, options),
+                }}
+              />
+            )}
           {menuAt && (
             <BoardMenu
               editor={editor}

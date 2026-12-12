@@ -30,6 +30,7 @@ export function commitStroke(
   stroke: readonly Point[],
   result: Recognized | null,
   zoom: number,
+  autoBind: boolean,
 ): void {
   const pathId = newId();
   const { bounds, points } = normalizePath(stroke);
@@ -48,7 +49,7 @@ export function commitStroke(
   doc.stopCapturing();
 
   if (!result || result.kind === 'none') return;
-  const element = toElement(doc, page, result, pathId, zoom);
+  const element = toElement(doc, page, result, pathId, zoom, autoBind);
   if (!element) return;
   doc.transact(() => {
     doc.remove([pathId]);
@@ -63,6 +64,7 @@ function toElement(
   result: Shape,
   pathId: string,
   zoom: number,
+  autoBind: boolean,
 ): BoardElement | null {
   const id = newId();
   const z = doc.nextZ();
@@ -70,8 +72,8 @@ function toElement(
 
   if (result.kind === 'line') {
     const tolerance = BIND_DISTANCE_PX / zoom;
-    const from = bindTargetAt(source, result.start, tolerance, pathId);
-    const to = bindTargetAt(source, result.end, tolerance, pathId);
+    const from = autoBind ? bindTargetAt(source, result.start, tolerance, pathId) : undefined;
+    const to = autoBind ? bindTargetAt(source, result.end, tolerance, pathId) : undefined;
     // Петля на одной фигуре — скорее каракуля, чем связь: оставляем набросок.
     if (from !== undefined && from.id === to?.id) return null;
     const straight = straightenLine(result.start, result.end);

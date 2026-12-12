@@ -69,8 +69,12 @@ export function StylePanel({
   onChange,
   userId,
   arrangement,
+  rotation,
+  onDetach,
 }: {
   style: MixedStyle;
+  rotation?: { degrees: number; onChange: (degrees: number) => void };
+  onDetach?: () => void;
   onChange: (patch: Partial<StyleProps>) => void;
   userId: string;
   arrangement?: {
@@ -82,6 +86,51 @@ export function StylePanel({
   const palette = useSavedColors(userId);
   return (
     <aside className={styles.panel} aria-label="Оформление">
+      {rotation && (
+        <StyleSection title="Поворот">
+          <div className={styles.rotation}>
+            <button
+              type="button"
+              aria-label="Повернуть влево на 90°"
+              onClick={() => rotation.onChange(rotation.degrees - 90)}
+            >
+              −90°
+            </button>
+            <label>
+              <input
+                key={rotation.degrees}
+                type="number"
+                aria-label="Угол поворота"
+                defaultValue={rotation.degrees}
+                onBlur={(event) => {
+                  const input = event.currentTarget;
+                  if (Number.isFinite(input.valueAsNumber)) rotation.onChange(input.valueAsNumber);
+                  input.value = String(rotation.degrees);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') event.currentTarget.value = String(rotation.degrees);
+                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+                }}
+              />
+              °
+            </label>
+            <button
+              type="button"
+              aria-label="Повернуть вправо на 90°"
+              onClick={() => rotation.onChange(rotation.degrees + 90)}
+            >
+              +90°
+            </button>
+          </div>
+        </StyleSection>
+      )}
+      {onDetach && (
+        <StyleSection title="Привязка">
+          <button type="button" className={styles.detach} onClick={onDetach}>
+            Отвязать от фигур
+          </button>
+        </StyleSection>
+      )}
       {arrangement && arrangement.count >= 2 && <ArrangementControls {...arrangement} />}
       {palette.error && (
         <p className={controls.paletteError} role="alert">

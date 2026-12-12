@@ -44,6 +44,69 @@ test('shapes are deleted with the Delete key and from the context menu', async (
   await expect.poll(() => serverElements(alice, board)).toBe(1);
 });
 
+test('rotates a block, restores its angle on reload and draws an unbound line through it', async ({
+  browser,
+}) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Поворот и привязка');
+  await openBoard(page, board);
+  await drawRectangle(page, SHAPE);
+  const handle = await onCanvas(page, 400, 170);
+  await page.mouse.move(handle.x, handle.y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 90, handle.y + 90, { steps: 6 });
+  await page.mouse.up();
+  const angle = page.getByRole('spinbutton', { name: 'Угол поворота' });
+  await expect(angle).toHaveValue('90');
+  await angle.fill('45');
+  await angle.press('Enter');
+  await expect.poll(async () => (await serverContent(page, board))[0]?.rotation).toBe(45);
+  await page.keyboard.press('KeyL');
+  const bind = page.getByRole('switch', { name: 'Привязка' });
+  await bind.uncheck();
+  const start = await onCanvas(page, 400, 260);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 260, start.y);
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await serverContent(page, board)).find((el) => el.kind === 'arrow')?.start)
+    .toEqual({ x: 400, y: 260 });
+  await page.keyboard.press('Delete');
+  await expect.poll(() => serverElements(page, board)).toBe(1);
+  await page.reload();
+  await expect(page.getByLabel('Холст доски')).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press('Control+a');
+    await expect(angle).toHaveValue('45', { timeout: 500 });
+  }).toPass({ timeout: 10000 });
+});
+
+test('Alt frees the end of an arrow and the panel detaches its start', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Свободный конец');
+  await openBoard(page, board);
+  await drawRectangle(page, SHAPE);
+  await drawRectangle(page, OTHER);
+  await page.keyboard.press('KeyA');
+  const start = await onCanvas(page, 400, 250);
+  const end = await onCanvas(page, 660, 250);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y);
+  await page.keyboard.down('Alt');
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  const link = async () => (await serverContent(page, board)).find((el) => el.kind === 'arrow');
+  await expect.poll(async () => (await link())?.end).toEqual({ x: 660, y: 250 });
+  const detach = page.getByRole('button', { name: 'Отвязать от фигур' });
+  await detach.click();
+  await expect.poll(async () => (await link())?.start).not.toHaveProperty('shapeId');
+  await expect(detach).toBeHidden();
+  await page.keyboard.press('Control+z');
+  await expect(detach).toBeVisible();
+});
+
 test('Shift toggles visible grid snapping during a drag without moving the pointer', async ({
   browser,
 }) => {

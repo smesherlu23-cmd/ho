@@ -171,6 +171,8 @@ export interface FileRef {
 }
 
 export interface ShapeElement extends TextFormat, LineFormat {
+  /** Угол по часовой стрелке вокруг центра, в градусах. */
+  rotation?: number;
   id: string;
   kind: ShapeKind;
   /** id страницы. У элементов, нарисованных до появления страниц, — DEFAULT_PAGE. */

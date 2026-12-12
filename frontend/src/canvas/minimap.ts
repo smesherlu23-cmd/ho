@@ -3,7 +3,7 @@ import { arrowPath, contentBounds, pathVertices, union } from '../model/geometry
 import { shapeSpec } from '../model/shapes';
 import { type Bounds, type Point, isArrow } from '../model/types';
 import { type Camera, type ScreenSize, visibleBounds } from './camera';
-import { type Theme, polyline } from './scene';
+import { type Theme, polyline, rotateContext } from './scene';
 
 /** Как мини-карта показывает доску: экран карты = (доска − origin) × scale + offset. */
 export interface MinimapView {
@@ -81,13 +81,20 @@ export function drawMinimap(
       ctx.beginPath();
       polyline(ctx, pathVertices(arrowPath(el, lookup)));
       ctx.stroke();
-    } else if (el.kind !== 'path' && shapeSpec(el.kind).container) {
+      continue;
+    }
+    if (el.rotation) {
+      ctx.save();
+      rotateContext(ctx, el);
+    }
+    if (el.kind !== 'path' && shapeSpec(el.kind).container) {
       ctx.strokeRect(el.x, el.y, el.w, el.h);
     } else {
       ctx.globalAlpha = 0.45;
       ctx.fillRect(el.x, el.y, el.w, el.h);
       ctx.globalAlpha = 1;
     }
+    if (el.rotation) ctx.restore();
   }
   ctx.fillStyle = theme.marqueeFill;
   ctx.fillRect(visible.x, visible.y, visible.w, visible.h);

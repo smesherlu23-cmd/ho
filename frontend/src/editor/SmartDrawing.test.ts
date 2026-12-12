@@ -34,6 +34,14 @@ function penEditor(smart = true): Editor {
 }
 
 describe('smart drawing', () => {
+  it('respects disabled binding when recognising an arrow', () => {
+    const editor = penEditor();
+    draw(editor, circle(200, 200, 60));
+    editor.setAutoBind(false);
+    draw(editor, line({ x: 200, y: 200 }, { x: 500, y: 200 }));
+    expect(defined(arrows(editor.doc)[0]).start.shapeId).toBeUndefined();
+  });
+
   it('turns a rough circle into a neat circle right away', () => {
     const editor = penEditor();
     draw(editor, circle(200, 200, 60));
