@@ -19,6 +19,7 @@ import {
 
 /** Свойства, которые меняют на панели «Оформление». */
 export interface StyleProps {
+  checked: boolean;
   stroke: string;
   fill: string;
   strokeStyle: StrokeStyle;
@@ -37,6 +38,7 @@ export interface StyleProps {
 export type StyleKey = keyof StyleProps;
 
 export const STYLE_KEYS: readonly StyleKey[] = [
+  'checked',
   'stroke',
   'fill',
   'strokeStyle',
@@ -77,7 +79,9 @@ export function lineHeightFor(fontSize: number): number {
 
 /** Есть ли у фигуры свободный текст по центру, который можно оформлять. */
 function hasFormattedText(el: ShapeElement): boolean {
-  return el.kind !== 'path' && shapeSpec(el.kind).text === 'center';
+  if (el.kind === 'path') return false;
+  const mode = shapeSpec(el.kind).text;
+  return mode === 'center' || mode === 'label';
 }
 
 /** Оформление текста фигуры с учётом значений по умолчанию. */
@@ -132,6 +136,8 @@ export function styleOf(el: BoardElement): Partial<StyleProps> {
   const line = shapeLine(el);
   if (el.kind === 'path') return { stroke: el.stroke, ...line };
   const style: Partial<StyleProps> = { fill: el.fill, ...(line && { stroke: el.stroke, ...line }) };
+  const checked = shapeSpec(el.kind).initial?.checked;
+  if (checked !== undefined) style.checked = el.checked ?? checked;
   if (!hasFormattedText(el)) return style;
   const text = textStyleOf(el);
   return {

@@ -91,11 +91,13 @@ function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
       return { ...base, ...small, color, box, fontWeight: 600, singleLine: true, vertical: true };
     // У картинок и вложений текста нет, и поле для них не открывается (см. hasText).
     case 'none':
+    case 'label':
     case 'center': {
       const style = textStyleOf(element);
       return {
         ...base,
         box,
+        singleLine: spec.text === 'label',
         fontSize: style.fontSize,
         lineHeight: style.lineHeight,
         fontWeight: style.bold ? 700 : undefined,
@@ -140,7 +142,9 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     isArrow(element) ? position : toWorld(element, position),
   );
   const angle = (isArrow(element) ? 0 : (element.rotation ?? 0)) - (frame.vertical ? 90 : 0);
-  const lines = lineCount(value, frame, w);
+  const isLabel =
+    !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).text === 'label';
+  const lines = isLabel ? 1 : lineCount(value, frame, w);
 
   const style: CSSProperties = {
     left: center.x - (w * zoom) / 2,
@@ -169,11 +173,13 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
       ref={ref}
       className={styles.input}
       aria-label={isArrow(element) ? 'Подпись стрелки' : 'Текст фигуры'}
+      wrap={isLabel ? 'off' : 'soft'}
       value={value}
       style={style}
       onChange={(e) => {
-        setValue(e.target.value);
-        editor.setEditingText(e.target.value);
+        const next = isLabel ? e.target.value.replace(/[\r\n]+/g, ' ') : e.target.value;
+        setValue(next);
+        editor.setEditingText(next);
       }}
       onBlur={finish}
       onKeyDown={(e) => {

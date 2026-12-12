@@ -747,11 +747,12 @@ export class Editor {
       y: world.y,
       w: 0,
       h: 0,
-      text: this.preset?.text ?? '',
       stroke: DEFAULT_STROKE,
       fill: spec.fill,
-      // Контейнер встаёт под всё, что уже нарисовано: фигуры остаются на виду и в нём.
-      z: spec.container ? this.doc.bottomZ() : this.doc.nextZ(),
+      ...spec.initial,
+      text: this.preset?.text ?? spec.initial?.text ?? '',
+      // Прозрачные рамки лежат под схемой. Слой экрана макета уточняем по его готовому размеру.
+      z: spec.container && spec.fill === 'transparent' ? this.doc.bottomZ() : this.doc.nextZ(),
     });
     this.selection = new Set([id]);
     this.interaction = { type: 'create', id, origin: world };
@@ -979,13 +980,27 @@ export class Editor {
   private finishCreate(id: string, origin: Point): void {
     const el = this.shape(id);
     if (!el || el.kind === 'path') return;
-    if (el.w < MIN_SIZE && el.h < MIN_SIZE) {
-      // Щелчок без перетаскивания: фигура стандартного размера с центром в точке щелчка.
-      const size = this.preset?.size ?? shapeSpec(el.kind).size;
-      this.doc.update(id, { x: origin.x - size.w / 2, y: origin.y - size.h / 2, ...size });
-    } else {
-      this.doc.update(id, { w: Math.max(el.w, MIN_SIZE), h: Math.max(el.h, MIN_SIZE) });
+    const spec = shapeSpec(el.kind);
+    const size = this.preset?.size ?? spec.size;
+    const change: Partial<ShapeElement> =
+      el.w < MIN_SIZE && el.h < MIN_SIZE
+        ? { x: origin.x - size.w / 2, y: origin.y - size.h / 2, ...size }
+        : { w: Math.max(el.w, MIN_SIZE), h: Math.max(el.h, MIN_SIZE) };
+    if (spec.container && spec.fill !== 'transparent') {
+      // Карточку можно обвести вокруг готовых полей внутри телефона.
+      // Ставим её сразу под нижним из этих полей, оставляя над экраном.
+      const frame = { ...el, ...change };
+      let previous: number | undefined;
+      for (const child of this.page.list()) {
+        if (child.id === id) continue;
+        if (containsElement(frame, child, this.lookup)) {
+          change.z = previous === undefined ? child.z - 1 : (previous + child.z) / 2;
+          break;
+        }
+        previous = child.z;
+      }
     }
+    this.doc.update(id, change);
     this.tool = 'select';
     this.preset = null;
     // Текст и стикер ставят, чтобы сразу написать: ввод открывается сам. Иначе набранные буквы

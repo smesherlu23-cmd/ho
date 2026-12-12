@@ -103,7 +103,7 @@ export function Toolbar({
         type="button"
         className={styles.button}
         aria-label="Фигуры"
-        title="Фигуры: блок-схемы, инфраструктура, UML, ER, BPMN, контейнеры"
+        title="Фигуры и макеты UI/UX"
         aria-pressed={shapesOpen}
         onClick={onShapesToggle}
       >

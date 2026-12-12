@@ -38,6 +38,48 @@ describe('Editor with shapes from the catalog', () => {
     expect(shapes(editor.doc)[2]).toMatchObject({ w: 160, h: 80 });
   });
 
+  it('layers a card above its screen and below existing controls, then moves the whole screen', () => {
+    const editor = new Editor();
+    editor.setTool('uiPhone');
+    click(editor, [400, 400]);
+    editor.setTool('uiButton');
+    drag(editor, [300, 240], [500, 288]);
+    editor.setTool('uiCard');
+    drag(editor, [250, 160], [550, 320]);
+    expect(shapes(editor.doc).map((el) => el.kind)).toEqual(['uiPhone', 'uiCard', 'uiButton']);
+    expect(editor.elementAt({ x: 400, y: 260 })?.kind).toBe('uiButton');
+    expect(editor.elementAt({ x: 400, y: 170 })?.kind).toBe('uiCard');
+    expect(editor.elementAt({ x: 400, y: 500 })).toBeUndefined();
+    drag(editor, [400, 60], [450, 70]);
+    expect(shapes(editor.doc).map(({ x, y }) => [x, y])).toEqual([
+      [270, 50],
+      [300, 170],
+      [350, 250],
+    ]);
+    editor.undo();
+    expect(shapes(editor.doc)[2]).toMatchObject({ x: 300, y: 240, text: 'Продолжить' });
+  });
+
+  it.each(['uiSwitch', 'uiRadio', 'uiCheckbox'] as const)(
+    'edits the state and label of %s',
+    (kind) => {
+      const editor = new Editor();
+      editor.setTool(kind);
+      click(editor, [300, 300]);
+      editor.doubleClick({ x: 300, y: 300 });
+      editor.setEditingText('Получать письма');
+      editor.stopEditing();
+      editor.setStyle({ checked: false });
+      expect(shapes(editor.doc)[0]).toMatchObject({
+        kind,
+        text: 'Получать письма',
+        checked: false,
+      });
+      editor.undo();
+      expect(editor.selectionStyle()?.checked).toBe(true);
+    },
+  );
+
   it('puts a new container under everything already drawn', () => {
     const editor = new Editor();
     editor.setTool('rectangle');

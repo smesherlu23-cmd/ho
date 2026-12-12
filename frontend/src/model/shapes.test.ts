@@ -37,9 +37,18 @@ describe('shape catalog', () => {
     expect(box.h).toBeGreaterThan(0);
   });
 
-  it('gives text to every shape but hand-drawn paths, pictures and attachments', () => {
+  it('only enables editing for shapes that display a label', () => {
     const withoutText = SHAPE_KINDS.filter((kind) => !hasText(shape(kind)));
-    expect(withoutText).toEqual(['image', 'file', 'path']);
+    expect(withoutText).toEqual([
+      'uiPhone',
+      'uiNavigation',
+      'uiSlider',
+      'uiAvatar',
+      'uiImage',
+      'image',
+      'file',
+      'path',
+    ]);
   });
 
   it('splits the text of a class into compartments', () => {

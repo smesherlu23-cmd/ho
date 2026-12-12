@@ -129,3 +129,9 @@ export class SvgPath implements PathSink {
     this.current = this.subpathStart;
   }
 }
+
+/** Окружность как отдельный контур, без линии от предыдущей точки. */
+export function circle(sink: PathSink, cx: number, cy: number, r: number): void {
+  sink.moveTo(cx + r, cy);
+  sink.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
+}

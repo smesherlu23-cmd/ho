@@ -189,6 +189,7 @@ export function parseElement(value: unknown): BoardElement | null {
     fill,
     stroke,
     z,
+    ...(typeof value.checked === 'boolean' && { checked: value.checked }),
     ...(isNumber(value.rotation) && { rotation: value.rotation % 360 }),
     ...parseLineFormat(value),
     ...parseTextFormat(value),

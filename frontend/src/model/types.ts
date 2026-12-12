@@ -28,6 +28,25 @@ export const SHAPE_KINDS = [
   'person',
   'browser',
   'mobile',
+  // Макеты интерфейсов
+  'uiPhone',
+  'uiBrowser',
+  'uiCard',
+  'uiDialog',
+  'uiHeader',
+  'uiNavigation',
+  'uiButton',
+  'uiInput',
+  'uiSearch',
+  'uiSelect',
+  'uiCheckbox',
+  'uiRadio',
+  'uiSwitch',
+  'uiSlider',
+  'uiBadge',
+  'uiAvatar',
+  'uiImage',
+  'uiListItem',
   // UML и ER
   'class',
   'entity',
@@ -173,6 +192,8 @@ export interface FileRef {
 export interface ShapeElement extends TextFormat, LineFormat {
   /** Угол по часовой стрелке вокруг центра, в градусах. */
   rotation?: number;
+  /** Выбранное состояние элемента макета. */
+  checked?: boolean;
   id: string;
   kind: ShapeKind;
   /** id страницы. У элементов, нарисованных до появления страниц, — DEFAULT_PAGE. */

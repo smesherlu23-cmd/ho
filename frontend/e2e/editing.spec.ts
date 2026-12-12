@@ -44,6 +44,44 @@ test('shapes are deleted with the Delete key and from the context menu', async (
   await expect.poll(() => serverElements(alice, board)).toBe(1);
 });
 
+test('builds a UI mockup and saves a customised button and switch', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  await page.setViewportSize({ width: 1280, height: 960 });
+  const board = await newBoard(page, 'Макет приложения');
+  await openBoard(page, board);
+  await page.getByRole('button', { name: 'Фигуры', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Фигуры' });
+  await panel.getByRole('button', { name: 'UI/UX' }).click();
+  const place = async (label: string, y: number) => {
+    await panel.getByRole('button', { name: label, exact: true }).click();
+    const point = await onCanvas(page, 640, y);
+    await page.mouse.click(point.x, point.y);
+  };
+  await place('Телефон', 460);
+  await place('Шапка', 168);
+  await place('Аватар', 256);
+  await place('Поле ввода', 364);
+  await place('Кнопка', 580);
+  const button = await onCanvas(page, 640, 580);
+  await page.mouse.dblclick(button.x, button.y);
+  const text = page.getByRole('textbox', { name: 'Текст фигуры' });
+  await text.fill('Сохранить');
+  await text.press('Enter');
+  await expect(text).toBeHidden();
+  await place('Навигация', 752);
+  await place('Тумблер', 452);
+  await page.getByRole('button', { name: 'Выкл.', exact: true }).click();
+  await expect
+    .poll(() => serverContent(page, board))
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'uiButton', text: 'Сохранить' }),
+        expect.objectContaining({ kind: 'uiSwitch', checked: false }),
+        expect.objectContaining({ kind: 'uiPhone', w: 360, h: 720 }),
+      ]),
+    );
+});
+
 test('rotates a block, restores its angle on reload and draws an unbound line through it', async ({
   browser,
 }) => {

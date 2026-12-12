@@ -182,7 +182,7 @@ function drawShape(
       ctx.lineWidth = LINE_WIDTH;
       ctx.setLineDash(spec.dashedDetails ? DASH : []);
       ctx.beginPath();
-      spec.details(ctx, el);
+      spec.details(ctx, el, el.checked ?? spec.initial?.checked);
       ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -283,7 +283,11 @@ function drawText(
   ctx.font = cssFont(style, theme.fontFamily);
   ctx.textAlign = style.align;
   ctx.textBaseline = 'middle';
-  const lines = wrapText((t) => ctx.measureText(t).width, el.text, box.w - TEXT_PADDING * 2);
+  const room = box.w - TEXT_PADDING * 2;
+  const measure = (t: string) => ctx.measureText(t).width;
+  if (spec.text === 'label' && (room <= 0 || box.h < style.fontSize)) return;
+  const lines =
+    spec.text === 'label' ? [fit(measure, el.text, room)] : wrapText(measure, el.text, room);
   const top = box.y + box.h / 2 - ((lines.length - 1) * style.lineHeight) / 2;
   const x = {
     left: box.x + TEXT_PADDING,
@@ -298,9 +302,17 @@ function drawText(
 /** Обрезает строку многоточием, чтобы она влезла в width. */
 function fit(measure: (text: string) => number, text: string, width: number): string {
   if (measure(text) <= width) return text;
-  let cut = text;
-  while (cut.length > 0 && measure(`${cut}…`) > width) cut = cut.slice(0, -1);
-  return `${cut}…`;
+  if (measure('…') > width) return '';
+  // Длинная подпись из буфера обмена не должна требовать замера каждого префикса.
+  const chars = Array.from(text);
+  let low = 0;
+  let high = chars.length;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (measure(chars.slice(0, mid).join('') + '…') <= width) low = mid;
+    else high = mid;
+  }
+  return chars.slice(0, low).join('') + '…';
 }
 
 /**

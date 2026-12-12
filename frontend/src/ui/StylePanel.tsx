@@ -94,6 +94,19 @@ export function StylePanel({
   const palette = useSavedColors(userId);
   return (
     <aside className={styles.panel} aria-label="Оформление">
+      {style.checked !== undefined && (
+        <StyleSection title="Состояние">
+          <Segmented
+            label="Состояние элемента"
+            options={[
+              { id: 0, label: 'Выкл.' },
+              { id: 1, label: 'Вкл.' },
+            ]}
+            value={style.checked === null ? null : Number(style.checked)}
+            onChange={(value) => onChange({ checked: value === 1 })}
+          />
+        </StyleSection>
+      )}
       {rotation && (
         <StyleSection title="Поворот">
           <div className={styles.rotation}>

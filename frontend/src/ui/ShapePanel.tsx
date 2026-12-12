@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { ShapePreset, Tool } from '../editor/Editor';
 import styles from './ShapePanel.module.css';
 import { ShapeIcon } from './ShapeIcon';
-import { SHAPE_LIBRARY } from './shapeLibrary';
+import { SHAPE_LIBRARY, UI_LIBRARY } from './shapeLibrary';
 
 /**
- * Панель «Фигуры»: основные фигуры и наборы для блок-схем, инфраструктуры и C4.
+ * Панель «Фигуры»: схемы и макеты интерфейсов. Поиск работает по обеим вкладкам.
  * Выбранная фигура ставится на доску щелчком или протягиванием, как фигуры с панели
  * инструментов.
  */
@@ -19,12 +19,22 @@ export function ShapePanel({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [mode, setMode] = useState<'Схемы' | 'UI/UX'>('Схемы');
   const [picked, setPicked] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
-  const groups = SHAPE_LIBRARY.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => item.label.toLowerCase().includes(needle)),
-  })).filter((group) => group.items.length > 0);
+  const library = mode === 'UI/UX' ? UI_LIBRARY : SHAPE_LIBRARY;
+  const groups = needle
+    ? [...SHAPE_LIBRARY, ...UI_LIBRARY]
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            [item.label, item.keywords, group.ui && 'ui/ux макеты интерфейс'].some(
+              (term) => term && term.toLowerCase().includes(needle),
+            ),
+          ),
+        }))
+        .filter((group) => group.items.length > 0)
+    : library;
 
   return (
     <aside className={styles.panel} aria-label="Фигуры">
@@ -46,11 +56,26 @@ export function ShapePanel({
           ✕
         </button>
       </header>
-      <div className={styles.groups}>
+      <div className={styles.modes} role="group" aria-label="Библиотека фигур">
+        {(['Схемы', 'UI/UX'] as const).map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={!needle && mode === name}
+            onClick={() => {
+              setMode(name);
+              setQuery('');
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div key={needle ? 'search' : mode} className={styles.groups}>
         {groups.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <h3 className={styles.title}>{group.title}</h3>
-            <div className={styles.grid}>
+            <div className={group.ui ? styles.components : styles.grid}>
               {group.items.map((item) => (
                 <button
                   key={item.id}
@@ -60,11 +85,13 @@ export function ShapePanel({
                   title={item.label}
                   aria-pressed={tool === item.kind && picked === item.id}
                   onClick={() => {
+                    setMode(group.ui ? 'UI/UX' : 'Схемы');
                     setPicked(item.id);
                     onPick(item.kind, item.preset ?? null);
                   }}
                 >
                   <ShapeIcon kind={item.kind} />
+                  {group.ui && <span>{item.label}</span>}
                 </button>
               ))}
             </div>

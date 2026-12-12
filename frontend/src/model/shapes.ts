@@ -1,6 +1,7 @@
-import type { PathSink } from './pathSink';
+import { circle, type PathSink } from './pathSink';
+import { UI_CONTROLS } from './uiControls';
 import { sectionHeight } from './textLayout';
-import type { Bounds, Point, ShapeKind } from './types';
+import type { Bounds, Point, ShapeKind, TextFormat } from './types';
 import { DEFAULT_FILL, DEFAULT_STICKY_FILL } from './types';
 
 /*
@@ -23,13 +24,15 @@ export type ToolKind = Exclude<CatalogKind, MediaKind>;
 export type TextMode =
   /** Строки по центру области текста. */
   | 'center'
+  /** Одна строка с настраиваемым шрифтом в элементе макета. */
+  | 'label'
   /** Секции класса и сущности: имя по центру, ниже строки слева; секции делит строка «--». */
   | 'compartments'
   /** Одна строка в полосе заголовка контейнера, слева. */
   | 'title'
   /** Заголовок дорожки: снизу вверх в левой полосе. */
   | 'vertical'
-  /** Текста нет: картинка и карточка вложения показывают файл. */
+  /** Нет редактируемого текста. */
   | 'none';
 
 /** Форма фигуры для попадания указателем и привязки стрелок. */
@@ -48,7 +51,9 @@ export interface ShapeSpec {
   /** Замкнутый контур: заливается и обводится. */
   outline(sink: PathSink, b: Bounds): void;
   /** Линии поверх заливки: только обводятся. */
-  details?(sink: PathSink, b: Bounds): void;
+  details?(sink: PathSink, b: Bounds, checked?: boolean): void;
+  /** Начальная подпись, оформление и состояние при постановке на доску. */
+  initial?: TextFormat & { text?: string; stroke?: string; checked?: boolean };
   /** Линии details пунктиром: линия жизни. */
   dashedDetails?: boolean;
   /** Контур пунктиром: граница группы. */
@@ -104,12 +109,6 @@ function polygon(points: (b: Bounds) => Point[]): {
     },
     hull: { type: 'polygon', points },
   };
-}
-
-/** Окружность как отдельный контур, без линии от предыдущей точки. */
-function circle(sink: PathSink, cx: number, cy: number, r: number): void {
-  sink.moveTo(cx + r, cy);
-  sink.ellipse(cx, cy, r, r, 0, 0, Math.PI * 2);
 }
 
 function line(sink: PathSink, a: Point, b: Point): void {
@@ -199,7 +198,78 @@ export function fileIconBox(b: Bounds): Bounds {
   return { x: b.x + 14, y: b.y + (b.h - h) / 2, w: h * 0.8, h };
 }
 
+/** Область заголовка остаётся удобной и в миниатюре, и на большом экране. */
+function uiBar(b: Bounds): Bounds {
+  return { x: b.x, y: b.y, w: b.w, h: Math.min(44, b.h * 0.3, b.w / 4) };
+}
+
+const uiFrame: ShapeSpec = {
+  label: 'Карточка',
+  size: { w: 312, h: 192 },
+  fill: DEFAULT_FILL,
+  outline: (sink, b) => sink.roundRect(b.x, b.y, b.w, b.h, Math.min(14, b.w / 6, b.h / 6)),
+  stroke: 'normal',
+  hull: RECT,
+  hit: containerHit(uiBar),
+  text: 'label',
+  textBox: (b) => narrow(uiBar(b), Math.min(8, b.w / 8)),
+  initial: { text: 'Заголовок', bold: true, align: 'left' },
+  container: true,
+};
+
 export const SHAPES: Readonly<Record<CatalogKind, ShapeSpec>> = {
+  ...UI_CONTROLS,
+  uiPhone: {
+    ...uiFrame,
+    label: 'Телефон',
+    size: { w: 360, h: 720 },
+    initial: undefined,
+    text: 'none',
+    outline: (sink, b) => sink.roundRect(b.x, b.y, b.w, b.h, Math.min(36, b.w / 6, b.h / 6)),
+    details: (sink, b) => {
+      const cx = b.x + b.w / 2;
+      const unit = Math.min(1, b.w / 240, b.h / 360);
+      sink.roundRect(cx - 32 * unit, b.y + 14 * unit, 64 * unit, 6 * unit, 3 * unit);
+      const bottom = b.y + b.h - 12 * unit;
+      line(sink, p(cx - 50 * unit, bottom), p(cx + 50 * unit, bottom));
+    },
+  },
+  uiBrowser: {
+    ...uiFrame,
+    label: 'Браузер',
+    size: { w: 960, h: 640 },
+    initial: { text: 'example.com', fontSize: 14, align: 'left' },
+    textBox: (b) => {
+      const bar = uiBar(b);
+      const left = bar.h * 2;
+      return { ...bar, x: b.x + left, w: b.w - left };
+    },
+    details: (sink, b) => {
+      const { h } = uiBar(b);
+      line(sink, p(b.x, b.y + h), p(b.x + b.w, b.y + h));
+      for (let i = 0; i < 3; i++) circle(sink, b.x + h * (0.5 + i * 0.48), b.y + h / 2, h * 0.12);
+    },
+  },
+  uiCard: uiFrame,
+  uiDialog: {
+    ...uiFrame,
+    label: 'Диалог',
+    size: { w: 312, h: 240 },
+    initial: { text: 'Подтверждение', align: 'left', bold: true },
+    textBox: (b) => {
+      const bar = uiBar(b);
+      return { ...bar, x: b.x + bar.h * 0.2, w: b.w - 1.2 * bar.h };
+    },
+    details: (sink, b) => {
+      const { h } = uiBar(b);
+      const cx = b.x + b.w - h / 2;
+      const cy = b.y + h / 2;
+      const d = h * 0.14;
+      line(sink, p(cx - d, cy - d), p(cx + d, cy + d));
+      line(sink, p(cx - d, cy + d), p(cx + d, cy - d));
+      line(sink, p(b.x, b.y + h), p(b.x + b.w, b.y + h));
+    },
+  },
   rectangle: {
     label: 'Прямоугольник',
     size: { w: 160, h: 80 },

@@ -24,10 +24,7 @@ export function isConnectable(el: BoardElement): el is ShapeElement {
   return !isArrow(el) && el.kind !== 'path';
 }
 
-/**
- * Элементы, у которых есть текст: все, кроме рукописных штрихов, картинок и вложений.
- * У стрелки это подпись.
- */
+/** Можно ли отредактировать текст фигуры или подпись стрелки. */
 export function hasText(el: BoardElement): boolean {
   if (isArrow(el)) return true;
   return el.kind !== 'path' && shapeSpec(el.kind).text !== 'none';

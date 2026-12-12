@@ -93,3 +93,42 @@
   margin: 12px 4px;
   color: var(--text-muted);
 }
+
+.modes {
+  display: flex;
+  padding: 3px;
+  margin: 8px 8px 0;
+  background: var(--bg-hover);
+  border-radius: 7px;
+}
+
+.modes button {
+  flex: 1;
+  border: 0;
+  border-radius: 5px;
+  padding: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.modes button[aria-pressed='true'] {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow);
+}
+
+.components {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.components .item {
+  height: 56px;
+  align-content: center;
+  gap: 3px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  letter-spacing: -0.2px;
+}

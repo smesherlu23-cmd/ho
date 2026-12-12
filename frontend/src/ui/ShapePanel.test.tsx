@@ -4,7 +4,7 @@ import type { ShapePreset, Tool } from '../editor/Editor';
 import { ShapePanel } from './ShapePanel';
 
 describe('ShapePanel', () => {
-  it('offers only the basic, flowchart and infrastructure sets', () => {
+  it('opens on the basic, flowchart and infrastructure sets', () => {
     render(<ShapePanel tool="select" onPick={vi.fn()} onClose={vi.fn()} />);
     const groups = screen.getAllByRole('region');
     expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
@@ -13,6 +13,22 @@ describe('ShapePanel', () => {
       'Инфраструктура и C4',
     ]);
     for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(8);
+  });
+
+  it('shows labelled UI controls and searches both libraries by common names', () => {
+    const onPick = vi.fn();
+    render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'переключатель' } });
+    expect(screen.getByRole('button', { name: 'Тумблер' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'UI/UX' }));
+    expect(
+      screen.getAllByRole('region').map((group) => within(group).getAllByRole('button').length),
+    ).toEqual([6, 9, 3]);
+    fireEvent.click(screen.getByRole('button', { name: 'Поле ввода' }));
+    expect(onPick).toHaveBeenLastCalledWith('uiInput', null);
+    fireEvent.change(search, { target: { value: 'dropdown' } });
+    expect(screen.getByRole('button', { name: 'Список' })).toBeTruthy();
   });
 
   it('picks a shape with its preset', () => {
@@ -26,8 +42,8 @@ describe('ShapePanel', () => {
     // Скруглённый прямоугольник есть и среди основных, но нажата только выбранная кнопка.
     rerender(<ShapePanel tool="rounded" onPick={onPick} onClose={vi.fn()} />);
     const pressed = screen
-      .getAllByRole('button')
-      .filter((button) => button.getAttribute('aria-pressed') === 'true');
+      .getAllByRole('region')
+      .flatMap((group) => within(group).queryAllByRole('button', { pressed: true }));
     expect(pressed.map((button) => button.getAttribute('aria-label'))).toEqual(['Контейнер C4']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Решение' }));
