@@ -14,7 +14,6 @@ export interface LibraryGroup {
   title: string;
   ui?: 'UI/UX' | 'Блоки';
   compact?: boolean;
-  hint?: string;
   items: readonly LibraryItem[];
 }
 
@@ -96,7 +95,6 @@ export const UI_LIBRARY: readonly LibraryGroup[] = [
     title: 'Списки и данные',
     ui: 'UI/UX',
     compact: true,
-    hint: 'Одна строка — один пункт. Щёлкните по квадрату в чек-листе, чтобы поставить галочку. В таблице разделяйте столбцы знаком | или вставьте ячейки из Excel.',
     items: [
       component('uiBullets', 'маркированный список данные пункты bullet list'),
       component('uiNumbers', 'нумерованный список данные цифры numbered list'),

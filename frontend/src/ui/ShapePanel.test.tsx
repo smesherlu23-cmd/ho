@@ -52,6 +52,9 @@ describe('ShapePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'UI/UX' }));
     expect(screen.queryByRole('button', { name: 'Телефон' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Основа' })).toBeNull();
+    const lists = within(screen.getByRole('region', { name: 'Списки и данные' }));
+    expect(lists.getAllByRole('button')).toHaveLength(4);
+    expect(lists.queryByRole('paragraph')).toBeNull();
     for (const [name, kind] of [
       ['Галочка', 'uiCheck'],
       ['Крестик', 'uiCross'],

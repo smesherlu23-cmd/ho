@@ -99,7 +99,6 @@ export function ShapePanel({
                 </button>
               ))}
             </div>
-            {group.hint && <p className={styles.hint}>{group.hint}</p>}
           </section>
         ))}
         {groups.length === 0 && <p className={styles.empty}>Таких фигур нет</p>}
