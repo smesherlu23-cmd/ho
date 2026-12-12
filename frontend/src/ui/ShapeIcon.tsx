@@ -26,7 +26,7 @@ export function ShapeIcon({ kind }: { kind: ToolKind }) {
   const details = new SvgPath();
   spec.details?.(details, box, spec.initial?.checked);
   const component = kind.startsWith('ui');
-  if (spec.initial?.text) {
+  if (!spec.rows && spec.initial?.text) {
     const area = spec.textBox(box);
     const x = area.x + area.w * (spec.initial.align === 'left' ? 0.12 : 0.26);
     details.moveTo(x, area.y + area.h / 2);
@@ -53,12 +53,32 @@ export function ShapeIcon({ kind }: { kind: ToolKind }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path
-        fill={component && spec.stroke === 'none' ? 'currentColor' : 'none'}
-        fillOpacity={0.2}
-        d={outline.toString()}
-        strokeDasharray={spec.dashed ? '3 2' : undefined}
-      />
+      {spec.rows && spec.rows !== 'table' ? (
+        <g>
+          {[5, 12, 19].map((y, i) => (
+            <g key={y}>
+              {spec.rows === 'number' ? (
+                <text x="-5" y={y + 2.5} fontSize={7} stroke="none" fill="currentColor">
+                  {i + 1}
+                </text>
+              ) : spec.rows === 'check' ? (
+                <rect x="-6" y={y - 2} width="4" height="4" rx="1" />
+              ) : (
+                <circle cx="-4" cy={y} r={1.4} fill="currentColor" stroke="none" />
+              )}
+              <path d={`M3 ${y}h${i === 2 ? 16 : 24}`} />
+            </g>
+          ))}
+        </g>
+      ) : (
+        <path
+          fill={component && spec.stroke === 'none' ? 'currentColor' : 'none'}
+          fillOpacity={0.2}
+          d={outline.toString()}
+          strokeDasharray={spec.dashed ? '3 2' : undefined}
+        />
+      )}
+      {spec.rows === 'table' && <path d="M-7 10H31M-7 14H31M12 5V19" />}
       {hasDetails && (
         <path
           d={details.toString()}

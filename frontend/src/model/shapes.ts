@@ -1,4 +1,5 @@
 import { circle, type PathSink } from './pathSink';
+import { UI_ROWS, UI_SYMBOLS } from './uiPrimitives';
 import { UI_CONTROLS } from './uiControls';
 import { sectionHeight } from './textLayout';
 import type { Bounds, Point, ShapeKind, TextFormat } from './types';
@@ -48,7 +49,11 @@ export interface ShapeSpec {
   /** Размер фигуры, поставленной щелчком. */
   size: { w: number; h: number };
   fill: string;
-  /** Замкнутый контур: заливается и обводится. */
+  /** У открытых контуров значков нет заливки. */
+  strokeOnly?: boolean;
+  /** Текст состоит из отдельных записей, одна на строку. */
+  rows?: 'bullet' | 'number' | 'check' | 'table';
+  /** Основной контур. */
   outline(sink: PathSink, b: Bounds): void;
   /** Линии поверх заливки: только обводятся. */
   details?(sink: PathSink, b: Bounds, checked?: boolean): void;
@@ -219,6 +224,8 @@ const uiFrame: ShapeSpec = {
 
 export const SHAPES: Readonly<Record<CatalogKind, ShapeSpec>> = {
   ...UI_CONTROLS,
+  ...UI_SYMBOLS,
+  ...UI_ROWS,
   uiPhone: {
     ...uiFrame,
     label: 'Телефон',

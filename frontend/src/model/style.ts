@@ -135,8 +135,12 @@ export function styleOf(el: BoardElement): Partial<StyleProps> {
   if (el.kind === 'image' || el.kind === 'file') return {};
   const line = shapeLine(el);
   if (el.kind === 'path') return { stroke: el.stroke, ...line };
-  const style: Partial<StyleProps> = { fill: el.fill, ...(line && { stroke: el.stroke, ...line }) };
-  const checked = shapeSpec(el.kind).initial?.checked;
+  const spec = shapeSpec(el.kind);
+  const style: Partial<StyleProps> = {
+    ...(!spec.strokeOnly && { fill: el.fill }),
+    ...(line && { stroke: el.stroke, ...line }),
+  };
+  const checked = spec.initial?.checked;
   if (checked !== undefined) style.checked = el.checked ?? checked;
   if (!hasFormattedText(el)) return style;
   const text = textStyleOf(el);

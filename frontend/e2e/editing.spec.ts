@@ -2,6 +2,7 @@ import { type Page, expect, test } from '@playwright/test';
 import {
   type Box,
   drawRectangle,
+  ink,
   newBoard,
   openAs,
   openBoard,
@@ -51,7 +52,7 @@ test('builds a UI mockup and saves a customised button and switch', async ({ bro
   await openBoard(page, board);
   await page.getByRole('button', { name: 'Фигуры', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Фигуры' });
-  await panel.getByRole('button', { name: 'UI/UX' }).click();
+  await panel.getByRole('button', { name: 'Блоки' }).click();
   const place = async (label: string, y: number) => {
     await panel.getByRole('button', { name: label, exact: true }).click();
     const point = await onCanvas(page, 640, y);
@@ -79,6 +80,72 @@ test('builds a UI mockup and saves a customised button and switch', async ({ bro
         expect.objectContaining({ kind: 'uiSwitch', checked: false }),
         expect.objectContaining({ kind: 'uiPhone', w: 360, h: 720 }),
       ]),
+    );
+});
+
+test('places individual UI symbols and edits rows after reload', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const board = await newBoard(page, 'Детали макета');
+  await openBoard(page, board);
+  await page.getByRole('button', { name: 'Фигуры', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Фигуры' });
+  await panel.getByRole('button', { name: 'UI/UX' }).click();
+  const place = async (label: string, x: number, y: number) => {
+    await panel.getByRole('button', { name: label, exact: true }).click();
+    const point = await onCanvas(page, x, y);
+    await page.mouse.click(point.x, point.y);
+  };
+  await place('Галочка', 498, 160);
+  await place('Крестик', 540, 160);
+  await place('Сердце', 582, 160);
+  await place('Звезда', 624, 160);
+  await place('Линия', 640, 200);
+  const input = page.getByRole('textbox', { name: 'Текст фигуры' });
+  await place('Чек-лист', 640, 270);
+  const tasks = '[x] Заголовок\n[ ] Описание\nФото';
+  await input.fill(tasks);
+  await input.press('Control+Enter');
+  await place('Таблица', 640, 410);
+  const data = 'Название\tСтатус\nПрофиль\tГотово\nНастройки\tВ работе';
+  await input.fill(data + '\n');
+  await input.press('Control+Enter');
+  await expect(input).toBeHidden();
+
+  await expect
+    .poll(() => serverContent(page, board))
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'uiCheck', w: 24, h: 24, fill: 'transparent' }),
+        expect.objectContaining({ kind: 'uiCross' }),
+        expect.objectContaining({ kind: 'uiChecklist', text: tasks }),
+        expect.objectContaining({ kind: 'uiTable', text: data }),
+      ]),
+    );
+  await expect.poll(() => ink(page, { x: 486, y: 148, w: 24, h: 24 })).toBeGreaterThan(15);
+  await page.reload();
+  const canvas = page.getByLabel('Холст доски');
+  await expect(canvas).toBeVisible();
+  // При повторном открытии камера центрирует содержимое высотой 316.
+  const middle = await canvas.evaluate((node) => node.clientHeight / 2);
+  const tableY = middle + 104;
+  await expect.poll(() => ink(page, { x: 639, y: tableY - 52, w: 2, h: 104 })).toBeGreaterThan(80);
+  const box = await onCanvas(page, 499, middle - 36);
+  await page.mouse.click(box.x, box.y);
+  await expect
+    .poll(() => serverContent(page, board))
+    .toContainEqual(
+      expect.objectContaining({ kind: 'uiChecklist', text: tasks.replace('[ ]', '[x]') }),
+    );
+  const table = await onCanvas(page, 640, tableY);
+  await page.mouse.dblclick(table.x, table.y);
+  await expect(input).toHaveValue(data);
+  await input.fill('Имя | Роль\nИван | Редактор');
+  await input.press('Control+Enter');
+  await expect
+    .poll(() => serverContent(page, board))
+    .toContainEqual(
+      expect.objectContaining({ kind: 'uiTable', text: 'Имя | Роль\nИван | Редактор' }),
     );
 });
 

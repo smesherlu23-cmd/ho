@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrowPath, bindEnd, boundaryPoint, hitTest } from './geometry';
 import { SvgPath } from './pathSink';
+import { UI_SYMBOLS } from './uiPrimitives';
 import { hasText } from './queries';
 import { type CatalogKind, SHAPES, compartments, shapeSpec } from './shapes';
 import type { ArrowElement, ShapeElement } from './types';
@@ -45,6 +46,7 @@ describe('shape catalog', () => {
       'uiSlider',
       'uiAvatar',
       'uiImage',
+      ...Object.keys(UI_SYMBOLS),
       'image',
       'file',
       'path',

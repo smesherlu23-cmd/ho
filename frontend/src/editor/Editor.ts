@@ -24,12 +24,21 @@ import {
   normalizeBounds,
   resolveArrow,
   rotatePoint,
+  toLocal,
   toWorld,
 } from '../model/geometry';
+import { toggleCheckAt } from '../model/uiRows';
 import { newId } from '../model/ids';
 import { bindTargetAt, elementAt, hasText } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
-import { STYLE_KEYS, type StyleKey, type StyleProps, styleOf, stylePatchFor } from '../model/style';
+import {
+  textStyleOf,
+  STYLE_KEYS,
+  type StyleKey,
+  type StyleProps,
+  styleOf,
+  stylePatchFor,
+} from '../model/style';
 import {
   type ArrowElement,
   type ArrowEnd,
@@ -659,7 +668,13 @@ export class Editor {
       sw: { x: xs.w, y: ys.s },
       w: { x: xs.w, y: ys.c },
     };
-    return HANDLES.map((handle) => ({ handle, point: toWorld(el, at[handle]) }));
+    // На маленьких значках боковые ручки закрывают саму фигуру.
+    const handles = HANDLES.filter((handle) => {
+      if (handle === 'n' || handle === 's') return w >= this.px(32) && h >= this.px(24);
+      if (handle === 'e' || handle === 'w') return h >= this.px(32) && w >= this.px(24);
+      return true;
+    });
+    return handles.map((handle) => ({ handle, point: toWorld(el, at[handle]) }));
   }
 
   rotationHandle(): { top: Point; point: Point } | undefined {
@@ -670,7 +685,9 @@ export class Editor {
   }
 
   private handleAt(world: Point): Handle | undefined {
-    const radius = this.px(HANDLE_SIZE_PX);
+    const shape = this.singleSelected();
+    if (!shape || isArrow(shape)) return;
+    const radius = Math.min(this.px(HANDLE_SIZE_PX), Math.max(shape.w, shape.h) / 4);
     return this.handlePositions().find(
       ({ point }) => Math.abs(point.x - world.x) <= radius && Math.abs(point.y - world.y) <= radius,
     )?.handle;
@@ -951,6 +968,13 @@ export class Editor {
     this.interaction = { type: 'none' };
     if (it.type === 'move' && it.deselectOnClick && !it.moved)
       this.selection = new Set([...this.selection].filter((id) => id !== it.deselectOnClick));
+    if (it.type === 'move' && !it.moved && !it.shiftClick && !this.readOnly) {
+      const el = this.singleSelected();
+      if (el?.kind === 'uiChecklist') {
+        const text = toggleCheckAt(el, toLocal(el, it.origin), el.text, textStyleOf(el).fontSize);
+        if (text !== undefined) this.doc.update(el.id, { text });
+      }
+    }
     if (it.type === 'create') this.finishCreate(it.id, it.origin);
     if (it.type === 'arrowEnd' && it.created) this.finishArrow(it.id);
     if (it.type === 'marquee') this.marquee = null;
@@ -1003,9 +1027,8 @@ export class Editor {
     this.doc.update(id, change);
     this.tool = 'select';
     this.preset = null;
-    // Текст и стикер ставят, чтобы сразу написать: ввод открывается сам. Иначе набранные буквы
-    // ушли бы в сочетания клавиш и молча сменили бы инструмент.
-    if (el.kind === 'text' || el.kind === 'sticky') this.startEditing(id);
+    // Для текста, стикеров и строк данных ввод открывается сразу после размещения.
+    if (el.kind === 'text' || el.kind === 'sticky' || spec.rows) this.startEditing(id);
   }
 
   private finishArrow(id: string): void {
@@ -1197,10 +1220,16 @@ export class Editor {
     const el = this.lookup(id);
     if (!el || !hasText(el)) return;
     this.doc.stopCapturing();
-    if (el.kind === 'text' && text.trim() === '') {
+    const rows = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
+    if (rows) text = text.replace(/(?:\r?\n)+$/, '');
+    if ((el.kind === 'text' || rows) && text.trim() === '') {
       this.doc.remove([id]);
     } else if (el.text !== text) {
-      this.doc.update(id, { text });
+      // Вставка большого списка расширяет фигуру вниз, сохраняя её верхнюю границу.
+      if (rows && !isArrow(el)) {
+        const height = text.split('\n').length * (textStyleOf(el).lineHeight + 8);
+        this.doc.update(id, { text, h: Math.max(el.h, height) });
+      } else this.doc.update(id, { text });
     }
     this.doc.stopCapturing();
   }

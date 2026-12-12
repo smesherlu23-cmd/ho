@@ -60,6 +60,32 @@ function shape(id: string, x: number, y: number, extra: Partial<ShapeElement> = 
 const named = (calls: Call[], method: string) => calls.filter(([name]) => name === method);
 
 describe('renderBoard', () => {
+  it.each([
+    ['uiBullets', 'А\nБ', ['А', 'Б']],
+    ['uiNumbers', 'А\nБ', ['1.', 'А', '2.', 'Б']],
+    ['uiChecklist', '[x] А\nБ', ['А', 'Б']],
+    ['uiTable', 'А | Б\nВ\tГ', ['А', 'Б', 'В', 'Г']],
+  ] as const)('renders %s with separate rows and fitted labels', (kind, text, expected) => {
+    const editor = new Editor();
+    editor.doc.add(shape('list', 10, 10, { kind, text, w: 220, h: 30, align: 'left' }));
+    const { ctx, calls } = recordingContext();
+    renderScene(ctx, editor, frame);
+    const labels = named(calls, 'fillText');
+    expect(labels.map(([, label]) => label)).toEqual(expected);
+    expect(new Set(labels.map(([, , , y]) => y))).toEqual(new Set([17.5, 32.5]));
+    expect(named(calls, 'set font').at(-1)?.[1]).toContain('12px');
+  });
+
+  it('clips long values within their column without changing the saved text', () => {
+    const editor = new Editor();
+    const text = 'Значение | Б';
+    editor.doc.add(shape('table', 10, 10, { kind: 'uiTable', text, w: 96, align: 'left' }));
+    const { ctx, calls } = recordingContext();
+    renderScene(ctx, editor, frame);
+    expect(named(calls, 'fillText').map(([, label]) => label)).toEqual(['Зна…', 'Б']);
+    expect(editor.doc.get('table')?.text).toBe(text);
+  });
+
   it('draws default colours in the colours of the current theme', () => {
     const editor = new Editor();
     editor.doc.add(shape('r', 10, 10));

@@ -15,13 +15,13 @@ describe('ShapePanel', () => {
     for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(8);
   });
 
-  it('shows labelled UI controls and searches both libraries by common names', () => {
+  it('shows labelled UI controls and searches all libraries by common names', () => {
     const onPick = vi.fn();
     render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
     const search = screen.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'переключатель' } });
     expect(screen.getByRole('button', { name: 'Тумблер' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'UI/UX' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Блоки' }));
     expect(
       screen.getAllByRole('region').map((group) => within(group).getAllByRole('button').length),
     ).toEqual([6, 9, 3]);
@@ -29,6 +29,24 @@ describe('ShapePanel', () => {
     expect(onPick).toHaveBeenLastCalledWith('uiInput', null);
     fireEvent.change(search, { target: { value: 'dropdown' } });
     expect(screen.getByRole('button', { name: 'Список' })).toBeTruthy();
+  });
+
+  it('keeps standalone UI symbols and editable lists separate from controls', () => {
+    const onPick = vi.fn();
+    render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'UI/UX' }));
+    expect(screen.queryByRole('button', { name: 'Телефон' })).toBeNull();
+    for (const [name, kind] of [
+      ['Галочка', 'uiCheck'],
+      ['Крестик', 'uiCross'],
+      ['Таблица', 'uiTable'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(onPick).toHaveBeenLastCalledWith(kind, null);
+    }
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'сортировка' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Порядок' }));
+    expect(onPick).toHaveBeenLastCalledWith('uiSort', null);
   });
 
   it('picks a shape with its preset', () => {

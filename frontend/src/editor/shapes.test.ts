@@ -38,6 +38,62 @@ describe('Editor with shapes from the catalog', () => {
     expect(shapes(editor.doc)[2]).toMatchObject({ w: 160, h: 80 });
   });
 
+  it.each(['uiCheck', 'uiCross', 'uiDivider'] as const)(
+    'drags a selected %s by its centre without resizing it',
+    (kind) => {
+      const editor = new Editor();
+      editor.setTool(kind);
+      click(editor, [100, 100]);
+      const original = defined(shapes(editor.doc)[0]);
+      expect(editor.selectionStyle()).not.toHaveProperty('fill');
+      expect(editor.editSelectedText()).toBe(false);
+      drag(editor, [100, 100], [120, 130]);
+      expect(shapes(editor.doc)[0]).toMatchObject({
+        x: original.x + 20,
+        y: original.y + 30,
+        w: original.w,
+        h: original.h,
+      });
+      editor.setStyle({ stroke: '#f10000', strokeWidth: 3 });
+      expect(shapes(editor.doc)[0]).toMatchObject({ stroke: '#f10000', strokeWidth: 3 });
+    },
+  );
+
+  it.each(['uiBullets', 'uiNumbers', 'uiChecklist', 'uiTable'] as const)(
+    'opens %s for immediate data entry and grows for pasted rows',
+    (kind) => {
+      const editor = new Editor();
+      editor.setTool(kind);
+      click(editor, [250, 250]);
+      const original = defined(shapes(editor.doc)[0]);
+      expect(editor.editingText).toBe(original.text);
+      const text = 'Один\nДва\nТри\nЧетыре\nПять';
+      editor.setEditingText(text + '\n');
+      editor.stopEditing();
+      expect(shapes(editor.doc)[0]).toMatchObject({ text, y: original.y, h: 140 });
+      editor.undo();
+      expect(shapes(editor.doc)[0]).toMatchObject({ text: original.text, h: original.h });
+    },
+  );
+
+  it('toggles a check mark on click, never on a drag, and supports undo', () => {
+    const editor = new Editor();
+    editor.setTool('uiChecklist');
+    click(editor, [300, 300]);
+    editor.setEditingText('Профиль\nУведомления\nВыход');
+    editor.stopEditing();
+    click(editor, [159, 300]);
+    expect(shapes(editor.doc)[0]?.text).toBe('Профиль\n[x] Уведомления\nВыход');
+    editor.undo();
+    expect(shapes(editor.doc)[0]?.text).toBe('Профиль\nУведомления\nВыход');
+    drag(editor, [159, 300], [169, 310]);
+    expect(shapes(editor.doc)[0]).toMatchObject({
+      x: 154,
+      y: 256,
+      text: 'Профиль\nУведомления\nВыход',
+    });
+  });
+
   it('layers a card above its screen and below existing controls, then moves the whole screen', () => {
     const editor = new Editor();
     editor.setTool('uiPhone');

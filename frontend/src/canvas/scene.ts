@@ -36,6 +36,7 @@ import {
 import type { ArrowElement, ArrowHead, Bounds, Point, ShapeElement } from '../model/types';
 import { DEFAULT_FILL, DEFAULT_STICKY_FILL, DEFAULT_STROKE, isArrow } from '../model/types';
 import type { ThemeName } from '../ui/theme';
+import { drawRows } from './uiRows';
 import { HEAD_SHAPES, drawHead } from './arrowHeads';
 
 /** Цвета и шрифт, которыми рисуется доска. Берутся из CSS-переменных темы. */
@@ -161,7 +162,7 @@ function drawShape(
   const stroke = paint(el.stroke, theme);
   ctx.beginPath();
   spec.outline(ctx, el);
-  if (el.fill !== 'transparent') {
+  if (!spec.strokeOnly && el.fill !== 'transparent') {
     ctx.save();
     if (spec.shadow) {
       // Стикер без рамки: от фона его отделяет тень, как у листка бумаги.
@@ -285,6 +286,12 @@ function drawText(
   ctx.textBaseline = 'middle';
   const room = box.w - TEXT_PADDING * 2;
   const measure = (t: string) => ctx.measureText(t).width;
+  if (spec.rows) {
+    drawRows(ctx, box, spec.rows, el.text, style, theme.fontFamily, (text, width) =>
+      fit(measure, text, width),
+    );
+    return;
+  }
   if (spec.text === 'label' && (room <= 0 || box.h < style.fontSize)) return;
   const lines =
     spec.text === 'label' ? [fit(measure, el.text, room)] : wrapText(measure, el.text, room);

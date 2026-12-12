@@ -144,7 +144,8 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   const angle = (isArrow(element) ? 0 : (element.rotation ?? 0)) - (frame.vertical ? 90 : 0);
   const isLabel =
     !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).text === 'label';
-  const lines = isLabel ? 1 : lineCount(value, frame, w);
+  const rows = !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).rows;
+  const lines = rows ? value.split('\n').length : isLabel ? 1 : lineCount(value, frame, w);
 
   const style: CSSProperties = {
     left: center.x - (w * zoom) / 2,
@@ -171,9 +172,9 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   return (
     <textarea
       ref={ref}
-      className={styles.input}
+      className={rows ? styles.rows : styles.input}
       aria-label={isArrow(element) ? 'Подпись стрелки' : 'Текст фигуры'}
-      wrap={isLabel ? 'off' : 'soft'}
+      wrap={isLabel || rows ? 'off' : 'soft'}
       value={value}
       style={style}
       onChange={(e) => {
