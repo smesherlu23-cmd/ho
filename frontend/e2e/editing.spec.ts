@@ -45,39 +45,35 @@ test('shapes are deleted with the Delete key and from the context menu', async (
   await expect.poll(() => serverElements(alice, board)).toBe(1);
 });
 
-test('builds a UI mockup and saves a customised button and switch', async ({ browser }) => {
+test('places the three available blocks and edits the browser address', async ({ browser }) => {
   const page = await openAs(browser, 'alice');
-  await page.setViewportSize({ width: 1280, height: 960 });
+  await page.setViewportSize({ width: 1920, height: 960 });
   const board = await newBoard(page, 'Макет приложения');
   await openBoard(page, board);
   await page.getByRole('button', { name: 'Фигуры', exact: true }).click();
   const panel = page.getByRole('complementary', { name: 'Фигуры' });
   await panel.getByRole('button', { name: 'Блоки' }).click();
-  const place = async (label: string, y: number) => {
+  await expect(panel.getByRole('region').getByRole('button')).toHaveCount(3);
+  const place = async (label: string, x: number, y: number) => {
     await panel.getByRole('button', { name: label, exact: true }).click();
-    const point = await onCanvas(page, 640, y);
+    const point = await onCanvas(page, x, y);
     await page.mouse.click(point.x, point.y);
   };
-  await place('Телефон', 460);
-  await place('Шапка', 168);
-  await place('Аватар', 256);
-  await place('Поле ввода', 364);
-  await place('Кнопка', 580);
-  const button = await onCanvas(page, 640, 580);
-  await page.mouse.dblclick(button.x, button.y);
+  await place('Телефон', 460, 460);
+  await place('Аватар', 460, 256);
+  await place('Браузер', 1160, 460);
+  const address = await onCanvas(page, 1000, 162);
+  await page.mouse.dblclick(address.x, address.y);
   const text = page.getByRole('textbox', { name: 'Текст фигуры' });
-  await text.fill('Сохранить');
+  await text.fill('example.com/profile');
   await text.press('Enter');
   await expect(text).toBeHidden();
-  await place('Навигация', 752);
-  await place('Тумблер', 452);
-  await page.getByRole('button', { name: 'Выкл.', exact: true }).click();
   await expect
     .poll(() => serverContent(page, board))
     .toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: 'uiButton', text: 'Сохранить' }),
-        expect.objectContaining({ kind: 'uiSwitch', checked: false }),
+        expect.objectContaining({ kind: 'uiBrowser', text: 'example.com/profile', w: 960, h: 640 }),
+        expect.objectContaining({ kind: 'uiAvatar', w: 72, h: 72 }),
         expect.objectContaining({ kind: 'uiPhone', w: 360, h: 720 }),
       ]),
     );
@@ -100,7 +96,7 @@ test('places individual UI symbols and edits rows after reload', async ({ browse
   await place('Крестик', 540, 160);
   await place('Сердце', 582, 160);
   await place('Звезда', 624, 160);
-  await place('Линия', 640, 200);
+  await expect(panel.getByRole('region', { name: 'Основа' })).toHaveCount(0);
   const input = page.getByRole('textbox', { name: 'Текст фигуры' });
   await place('Чек-лист', 640, 270);
   const tasks = '[x] Заголовок\n[ ] Описание\nФото';

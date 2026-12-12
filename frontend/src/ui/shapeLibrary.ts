@@ -105,17 +105,6 @@ export const UI_LIBRARY: readonly LibraryGroup[] = [
     ],
   },
   {
-    title: 'Основа',
-    ui: 'UI/UX',
-    compact: true,
-    items: [
-      component('uiBox', 'рамка квадрат флажок checkbox box'),
-      component('uiRing', 'кружок точка радио circle radio dot'),
-      component('uiDivider', 'разделитель черта линия граница divider line separator'),
-      component('uiBar', 'полоса заглушка текста загрузка скелетон skeleton placeholder bar'),
-    ],
-  },
-  {
     title: 'Навигация',
     ui: 'UI/UX',
     compact: true,
@@ -160,39 +149,12 @@ export const UI_LIBRARY: readonly LibraryGroup[] = [
 
 export const BLOCK_LIBRARY: readonly LibraryGroup[] = [
   {
-    title: 'Экраны и навигация',
+    title: 'Экраны и аватар',
     ui: 'Блоки',
     items: [
       component('uiPhone', 'экран смартфон мобильный приложение iphone android phone mobile'),
       component('uiBrowser', 'окно сайт веб экран web desktop browser'),
-      component('uiCard', 'блок контейнер card'),
-      component('uiDialog', 'модальное окно modal dialog popup'),
-      component('uiHeader', 'верхняя панель заголовок header toolbar'),
-      component('uiNavigation', 'нижнее меню панель вкладки навбар navigation tabs'),
-    ],
-  },
-  {
-    title: 'Элементы формы',
-    ui: 'Блоки',
-    items: [
-      component('uiButton', 'действие button cta'),
-      component('uiInput', 'текстовое поле input text field'),
-      component('uiSearch', 'строка поиска search'),
-      component('uiSelect', 'выпадающий список выбор select dropdown'),
-      component('uiCheckbox', 'флажок галочка checkbox'),
-      component('uiRadio', 'радио выбор опция radio'),
-      component('uiSwitch', 'переключатель switch toggle'),
-      component('uiSlider', 'ползунок шкала slider range'),
-      component('uiBadge', 'бейдж тег чип badge chip tag'),
-    ],
-  },
-  {
-    title: 'Контент',
-    ui: 'Блоки',
-    items: [
       component('uiAvatar', 'профиль пользователь avatar profile'),
-      component('uiImage', 'изображение фото заглушка плейсхолдер image placeholder'),
-      component('uiListItem', 'элемент списка пункт меню list item'),
     ],
   },
 ];

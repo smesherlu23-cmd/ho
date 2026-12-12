@@ -15,20 +15,35 @@ describe('ShapePanel', () => {
     for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(8);
   });
 
-  it('shows labelled UI controls and searches all libraries by common names', () => {
+  it('offers only the phone, browser and avatar as blocks', () => {
     const onPick = vi.fn();
     render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
-    const search = screen.getByRole('searchbox');
-    fireEvent.change(search, { target: { value: 'переключатель' } });
-    expect(screen.getByRole('button', { name: 'Тумблер' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Блоки' }));
-    expect(
-      screen.getAllByRole('region').map((group) => within(group).getAllByRole('button').length),
-    ).toEqual([6, 9, 3]);
-    fireEvent.click(screen.getByRole('button', { name: 'Поле ввода' }));
-    expect(onPick).toHaveBeenLastCalledWith('uiInput', null);
-    fireEvent.change(search, { target: { value: 'dropdown' } });
-    expect(screen.getByRole('button', { name: 'Список' })).toBeTruthy();
+    const blocks = screen
+      .getAllByRole('region')
+      .flatMap((group) => within(group).getAllByRole('button'));
+    expect(blocks.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Телефон',
+      'Браузер',
+      'Аватар',
+    ]);
+    for (const button of blocks) fireEvent.click(button);
+    expect(onPick.mock.calls).toEqual([
+      ['uiPhone', null],
+      ['uiBrowser', null],
+      ['uiAvatar', null],
+    ]);
+  });
+
+  it('searches only visible shapes across tabs', () => {
+    render(<ShapePanel tool="select" onPick={vi.fn()} onClose={vi.fn()} />);
+    const search = screen.getByRole('searchbox');
+    for (const value of ['переключатель', 'dropdown', 'divider', 'skeleton', 'Квадрат', 'кружок']) {
+      fireEvent.change(search, { target: { value } });
+      expect(screen.getByText('Таких фигур нет')).toBeTruthy();
+    }
+    fireEvent.change(search, { target: { value: 'avatar' } });
+    expect(screen.getByRole('button', { name: 'Аватар' })).toBeTruthy();
   });
 
   it('keeps standalone UI symbols and editable lists separate from controls', () => {
@@ -36,6 +51,7 @@ describe('ShapePanel', () => {
     render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'UI/UX' }));
     expect(screen.queryByRole('button', { name: 'Телефон' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Основа' })).toBeNull();
     for (const [name, kind] of [
       ['Галочка', 'uiCheck'],
       ['Крестик', 'uiCross'],
