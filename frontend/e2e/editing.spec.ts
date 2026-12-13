@@ -438,3 +438,90 @@ test('a board gets a symbol or a photo as its icon, in the list and in the brows
     new RegExp(`/api/boards/${board}/files/${fileId}\\?v=`),
   );
 });
+
+test('layers, groups, exact geometry and smart guides', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Группы и направляющие');
+  await openBoard(page, board);
+  await drawRectangle(page, SHAPE);
+  await drawRectangle(page, OTHER);
+  const point = await onCanvas(page, 380, 250);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 45, point.y + 3, { steps: 4 });
+  const y = page.getByRole('textbox', { name: 'Координата Y' });
+  await expect(y).toHaveValue('200');
+  await page.keyboard.down('Alt');
+  await expect(y).toHaveValue('203');
+  await page.keyboard.up('Alt');
+  await page.mouse.up();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+g');
+  const width = page.getByRole('textbox', { name: 'Ширина', exact: true });
+  await expect(width).toHaveValue('415');
+  await page.getByLabel('Сохранять пропорции').check();
+  await width.fill('830');
+  await width.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Высота', exact: true })).toHaveValue('240');
+  await page.getByRole('button', { name: 'Слои', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Слои' });
+  await panel.getByRole('button', { name: 'Группа', exact: true }).dblclick();
+  const field = panel.getByLabel('Имя слоя');
+  await field.fill('Меню');
+  await field.press('Enter');
+  await panel.getByRole('button', { name: 'Заблокировать Меню' }).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect
+    .poll(async () => (await serverContent(page, board)).map((el) => el.locked))
+    .toEqual([true, true]);
+  await panel.getByRole('button', { name: 'Разблокировать Меню' }).click();
+  await panel.getByRole('button', { name: 'Меню', exact: true }).click();
+  await panel.getByRole('button', { name: 'Разгруппировать' }).click();
+  await expect(panel.getByRole('button', { name: 'Сгруппировать', exact: true })).toBeEnabled();
+});
+
+test('two editors save different table cells from the same draft', async ({ browser }) => {
+  const alice = await openAs(browser, 'alice');
+  const bob = await openAs(browser, 'bob');
+  const board = await newBoard(alice, 'Совместная таблица');
+  await share(alice, board, 'bob', 'editor');
+  await openBoard(alice, board);
+  await openBoard(bob, board);
+  await alice.getByRole('button', { name: 'Фигуры', exact: true }).click();
+  const panel = alice.getByRole('complementary', { name: 'Фигуры' });
+  await panel.getByRole('button', { name: 'UI/UX' }).click();
+  await panel.getByRole('button', { name: 'Таблица', exact: true }).click();
+  const center = await onCanvas(alice, 640, 300);
+  await alice.mouse.click(center.x, center.y);
+  const done = (page: Page) =>
+    page.getByRole('dialog', { name: 'Таблица' }).getByRole('button', { name: 'Готово' });
+  await done(alice).click();
+  await expect.poll(() => ink(bob, { x: 490, y: 220, w: 300, h: 160 })).toBeGreaterThan(50);
+  for (const page of [alice, bob]) {
+    const p = await onCanvas(page, 640, 300);
+    await page.mouse.dblclick(p.x, p.y);
+    await expect(done(page)).toBeVisible();
+  }
+  await alice.getByRole('textbox', { name: 'A1', exact: true }).fill('Автор');
+  await bob.getByRole('textbox', { name: 'B2', exact: true }).fill('Вторая правка');
+  await done(alice).click();
+  await done(bob).click();
+  await expect
+    .poll(
+      async () =>
+        Object.keys((await serverContent(alice, board))[0] ?? {}).filter((key) =>
+          key.startsWith('cell:'),
+        ).length,
+    )
+    .toBeGreaterThanOrEqual(2);
+  await alice.reload();
+  const canvas = alice.getByLabel('Холст доски');
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => ink(alice)).toBeGreaterThan(50);
+  await canvas.dblclick();
+  await expect(alice.getByRole('textbox', { name: 'A1', exact: true })).toHaveValue('Автор');
+  await expect(alice.getByRole('textbox', { name: 'B2', exact: true })).toHaveValue(
+    'Вторая правка',
+  );
+});

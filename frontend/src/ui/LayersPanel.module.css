@@ -1,0 +1,85 @@
+.panel {
+  width: min(270px, calc(100% - 32px));
+  font-size: 13px;
+  color: var(--text);
+}
+.list {
+  overflow: auto;
+  padding: 4px;
+}
+.list p {
+  color: var(--text-muted);
+  text-align: center;
+}
+.actions,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.actions {
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.row {
+  border-radius: 5px;
+  height: 32px;
+}
+.actions button,
+.row button,
+.row span {
+  color: inherit;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 4px;
+  min-width: 24px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+.row span {
+  cursor: default;
+  color: var(--text-muted);
+}
+.actions button {
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  min-width: 32px;
+}
+.actions button:first-child {
+  margin-right: auto;
+}
+.row:hover,
+.actions button:hover:enabled {
+  background: var(--bg-hover);
+}
+.row[data-selected='true'] {
+  background: var(--bg-active);
+  color: var(--text-on-active);
+}
+.row button:hover {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+.row input,
+.row .name {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row [data-muted='true'],
+.actions button:disabled {
+  opacity: 0.55;
+}
+.row[data-drop='up'] {
+  box-shadow: inset 0 2px #368bec;
+}
+.row[data-drop='down'] {
+  box-shadow: inset 0 -2px #368bec;
+}

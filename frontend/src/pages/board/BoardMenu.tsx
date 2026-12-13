@@ -81,6 +81,17 @@ export function BoardMenu({
       )}
       {selected && !readOnly && (
         <>
+          {editor.selectedGroup ? (
+            <MenuItem shortcut="Ctrl+Shift+G" onClick={run(() => editor.ungroupSelection())}>
+              Разгруппировать
+            </MenuItem>
+          ) : (
+            selection.size > 1 && (
+              <MenuItem shortcut="Ctrl+G" onClick={run(() => editor.groupSelection())}>
+                Сгруппировать
+              </MenuItem>
+            )
+          )}
           <MenuItem shortcut="Ctrl+X" onClick={run(() => editor.cutSelection())}>
             Вырезать
           </MenuItem>

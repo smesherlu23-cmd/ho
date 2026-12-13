@@ -1,3 +1,4 @@
+import { changeAxis, fitDraft } from '../model/tableSync';
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { worldToScreen } from '../canvas/camera';
 import { center } from '../model/geometry';
@@ -129,6 +130,10 @@ export function RowsEditor({
   function change(axis: Axis, op: Operation) {
     if (!grid) return;
     const result = changeGrid(grid, at, axis, op);
+    if (editor.tableDraft && result.rows !== grid) {
+      fitDraft(editor.tableDraft, gridText(grid));
+      changeAxis(editor.tableDraft, axis, axis === 'row' ? at.row : at.col, op);
+    }
     apply(result.rows, result.at);
   }
   function write(cell: Cell, value: string) {

@@ -226,7 +226,19 @@ export interface FileRef {
   type: string;
 }
 
-export interface ShapeElement extends TextFormat, LineFormat {
+export interface LayerGroup {
+  id: string;
+  name?: string;
+  rotation?: number;
+}
+interface Layer {
+  groups?: LayerGroup[];
+  layerName?: string;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+export interface ShapeElement extends TextFormat, LineFormat, Layer {
   /** Угол по часовой стрелке вокруг центра, в градусах. */
   rotation?: number;
   /** Выбранное состояние элемента макета. */
@@ -265,7 +277,7 @@ export interface ArrowEnd {
   anchor?: Point;
 }
 
-export interface ArrowElement extends ArrowStyle {
+export interface ArrowElement extends ArrowStyle, Layer {
   id: string;
   strokeWidth?: number;
   kind: 'arrow';

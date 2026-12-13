@@ -1,3 +1,16 @@
+import { guideTargets, smartSnap, type Guide } from './guides';
+import {
+  container,
+  groupKey,
+  groupBox,
+  transformMember,
+  expandGroups,
+  members,
+  visiblePage,
+  withContents,
+  type SelectionBox,
+} from '../model/layers';
+import { fitDraft, type TableDraft } from '../model/tableSync';
 import {
   type Camera,
   type ScreenSize,
@@ -143,14 +156,31 @@ type Interaction =
       origin: Point;
       current: Point;
       anchor: Point;
+      bounds: Bounds;
+      targets: ReturnType<typeof guideTargets>;
       applied: Point;
       moved: boolean;
       shiftClick: boolean;
       deselectOnClick?: string;
       carried: ReadonlyMap<string, string>;
     }
-  | { type: 'rotate'; id: string; pivot: Point; offset: number; current: Point }
-  | { type: 'resize'; id: string; handle: Handle; start: Bounds; origin: Point }
+  | {
+      type: 'rotate';
+      items: BoardElement[];
+      start: SelectionBox;
+      id: string;
+      pivot: Point;
+      offset: number;
+      current: Point;
+    }
+  | {
+      type: 'resize';
+      items: BoardElement[];
+      id: string;
+      handle: Handle;
+      start: SelectionBox;
+      origin: Point;
+    }
   | { type: 'create'; id: string; origin: Point }
   | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean; current?: Point }
   | { type: 'marquee'; origin: Point; current: Point; base: Set<string> }
@@ -170,6 +200,7 @@ export interface EditorState {
   smartDrawing: boolean;
   autoBind: boolean;
   rotation: number | null;
+  geometry: SelectionBox | null;
   canDetach: boolean;
   /** Вид новых стрелок и линий. */
   arrowStyle: ArrowStyle;
@@ -197,10 +228,12 @@ export class Editor {
   editingId: string | null = null;
   private draftText = '';
   private draftFromGrid = false;
+  tableDraft?: TableDraft;
   private initialRowText?: string;
   editingCell: Cell = { row: 0, col: 0 };
   editingNewRows = false;
   marquee: Bounds | null = null;
+  guides: Guide[] = [];
   spaceHeld = false;
   /** Умное рисование: каждый штрих превращается в ровную фигуру, если он на неё похож. */
   smartDrawing = true;
@@ -251,12 +284,12 @@ export class Editor {
         this.setPage(doc.pages()[0]?.id ?? DEFAULT_PAGE);
       }
       // Убираем из выделения то, что удалили.
-      const { page } = this;
-      if ([...this.selection].some((id) => !page.get(id))) {
-        this.selection = new Set([...this.selection].filter((id) => page.get(id)));
+
+      if ([...this.selection].some((id) => !this.eligible(id))) {
+        this.selection = new Set([...this.selection].filter((id) => this.eligible(id)));
       }
       // Фигуру удалил другой участник, пока здесь шёл ввод: сохранять текст некуда.
-      if (this.editingId && !page.get(this.editingId)) {
+      if (this.editingId && !this.eligible(this.editingId)) {
         this.editingId = null;
         this.draftText = '';
       }
@@ -266,7 +299,7 @@ export class Editor {
 
   /** Элементы открытой страницы. */
   get page(): ElementSource {
-    return this.doc.page(this.pageId);
+    return visiblePage(this.doc.page(this.pageId));
   }
 
   subscribe(listener: () => void): () => void {
@@ -287,13 +320,15 @@ export class Editor {
   getState(): EditorState {
     const { style, arrangeableCount } = this.selectionFormatting();
     const single = this.singleSelected();
+    const geometry = this.selectionBox();
     return {
       readOnly: this.readOnly,
       pageId: this.pageId,
       tool: this.tool,
       smartDrawing: this.smartDrawing,
       autoBind: this.autoBind,
-      rotation: single && !isArrow(single) ? (single.rotation ?? 0) : null,
+      geometry,
+      rotation: geometry ? (geometry.rotation ?? 0) : null,
       startBinding: this.bindingState('start'),
       endBinding: this.bindingState('end'),
       canDetach: !!single && isArrow(single) && !!(single.start.shapeId ?? single.end.shapeId),
@@ -308,6 +343,185 @@ export class Editor {
 
   private emit(): void {
     for (const listener of this.listeners) listener();
+  }
+
+  /** Все слои, включая скрытые, в порядке от заднего к переднему. */
+  get layers() {
+    return this.doc.page(this.pageId).list();
+  }
+  private inside?: string;
+
+  private eligible(id: string) {
+    const el = this.lookup(id);
+    return !!el && !el.hidden && !el.locked;
+  }
+
+  private unit(id: string) {
+    return expandGroups(this.layers, [id], this.inside);
+  }
+
+  selectLayer(id: string, individual = false, extend = false, group?: string) {
+    const el = this.lookup(id);
+    if (!el || !this.eligible(id)) return;
+    if (individual) {
+      const index = el.groups?.findIndex((g) => g.id === group) ?? -1;
+      this.inside = group ? el.groups?.[index - 1]?.id : el.groups?.at(-1)?.id;
+    }
+    const ids = this.unit(id);
+    const next = new Set(extend ? this.selection : []);
+    const remove = extend && next.has(id);
+    for (const key of ids)
+      if (remove) next.delete(key);
+      else next.add(key);
+    this.selection = next;
+    this.emit();
+  }
+
+  private mutate(action: () => void) {
+    if (this.readOnly) return;
+    this.doc.stopCapturing();
+    this.doc.transact(action);
+    this.doc.stopCapturing();
+  }
+
+  get selectedGroup() {
+    const items = this.selectedElements();
+    const first = items[0];
+    const key = first && groupKey(first, this.inside);
+    if (!key || !items.every((el) => groupKey(el, this.inside) === key)) return;
+    return first.groups?.find((g) => g.id === key);
+  }
+
+  groupSelection() {
+    if (this.readOnly || this.selection.size < 2 || this.selectedGroup) return;
+    const items = this.selectedElements();
+    const group = { id: newId() };
+    const parent = this.inside;
+    if (parent && !items.every((el) => el.groups?.some((g) => g.id === parent))) return;
+    this.mutate(() => {
+      for (const el of items) {
+        const groups = [...(el.groups ?? [])];
+        groups.splice(parent ? groups.findIndex((g) => g.id === parent) + 1 : 0, 0, group);
+        this.doc.update(el.id, { groups });
+      }
+    });
+    this.selection = new Set(this.selection);
+    this.emit();
+  }
+
+  ungroupSelection() {
+    const group = this.selectedGroup;
+    if (!group || this.readOnly) return;
+    this.mutate(() => {
+      for (const el of members(this.layers, group.id))
+        this.doc.update(el.id, { groups: el.groups?.filter((g) => g.id !== group.id) });
+    });
+    this.selection = new Set(this.selection);
+    this.emit();
+  }
+
+  leaveGroup() {
+    const key = this.inside;
+    const items = key ? members(this.layers, key) : [];
+    const path = items[0]?.groups;
+    const index = path?.findIndex((g) => g.id === key) ?? -1;
+    this.inside = path?.[index - 1]?.id;
+    this.select(items.map((el) => el.id));
+  }
+
+  setLayer(
+    ids: readonly string[],
+    patch: { layerName?: string; locked?: boolean; hidden?: boolean },
+  ) {
+    this.mutate(() => {
+      for (const id of ids) {
+        const el = this.lookup(id);
+        if (!el || (el.locked && patch.layerName !== undefined)) continue;
+        this.doc.update(id, patch);
+      }
+    });
+  }
+
+  renameGroup(key: string, name: string) {
+    this.mutate(() => {
+      for (const el of members(this.layers, key))
+        if (!el.locked)
+          this.doc.update(el.id, {
+            groups: el.groups?.map((g) => (g.id === key ? { ...g, name } : g)),
+          });
+    });
+  }
+
+  reorder(ids: readonly string[], target: 'front' | 'back' | { id: string; above: boolean }) {
+    const keys = new Set(ids);
+    const moving = this.layers.filter((el) => keys.has(el.id));
+    if (!moving.length || moving.some((el) => el.locked)) return;
+    const rest = this.layers.filter((el) => !keys.has(el.id));
+    const i = typeof target === 'string' ? 0 : rest.findIndex((el) => el.id === target.id);
+    if (i < 0) return;
+    const index =
+      target === 'front' ? rest.length : target === 'back' ? 0 : i + Number(target.above);
+    const left = rest[index - 1]?.z,
+      right = rest[index]?.z;
+    const start = left ?? (right ?? 0) - moving.length - 1;
+    const step = right === undefined ? 1 : (right - start) / (moving.length + 1);
+    this.mutate(() => {
+      if (step > 1e-6)
+        moving.forEach((el, j) => this.doc.update(el.id, { z: start + (j + 1) * step }));
+      else {
+        rest.splice(index, 0, ...moving);
+        rest.forEach((el, j) => this.doc.update(el.id, { z: j }));
+      }
+    });
+  }
+
+  selectionBox(): SelectionBox | null {
+    const single = this.singleSelected();
+    if (single && !isArrow(single))
+      return { x: single.x, y: single.y, w: single.w, h: single.h, rotation: single.rotation ?? 0 };
+    const group = this.selectedGroup;
+    return group ? groupBox(this.selectedElements(), this.lookup, group.rotation ?? 0) : null;
+  }
+
+  private transformGroup(items: readonly BoardElement[], from: SelectionBox, to: SelectionBox) {
+    const group = this.selectedGroup;
+    if (!group || items.some((el) => !this.eligible(el.id))) return;
+    const delta = (to.rotation ?? 0) - (from.rotation ?? 0);
+    this.doc.transact(() => {
+      for (const el of items) {
+        const patch = transformMember(el, from, to);
+        if (delta)
+          patch.groups = el.groups?.map((g, i, path) =>
+            i < path.findIndex((item) => item.id === group.id)
+              ? g
+              : { ...g, rotation: normalizeRotation((g.rotation ?? 0) + delta) },
+          );
+        this.doc.update(el.id, patch);
+      }
+    });
+  }
+
+  setGeometry(patch: Partial<Bounds>) {
+    const box = this.selectionBox();
+    if (!box || this.readOnly || Object.values(patch).some((n) => !Number.isFinite(n))) return;
+    const next = { ...box, ...patch };
+    if (next.w <= 0 || next.h <= 0) return;
+    const dx = next.x - box.x,
+      dy = next.y - box.y;
+    const single = this.singleSelected();
+    const carried = this.carriedBySelection();
+    this.mutate(() => {
+      if (single && !isArrow(single)) {
+        this.doc.update(single.id, patch);
+      } else this.transformGroup(this.selectedElements(), box, next);
+      if (dx || dy) for (const id of carried.keys()) this.moveElement(id, dx, dy);
+    });
+  }
+
+  nudge(dx: number, dy: number) {
+    if (!this.selection.size || this.readOnly) return false;
+    this.mutate(() => this.moveSelection(dx, dy, this.carriedBySelection()));
+    return true;
   }
 
   private readonly lookup = (id: string) => this.page.get(id);
@@ -331,6 +545,7 @@ export class Editor {
     if (readOnly) {
       this.interaction = { type: 'none' };
       this.stroke = null;
+      this.guides = [];
       this.marquee = null;
       this.editingId = null;
       this.draftText = '';
@@ -348,9 +563,11 @@ export class Editor {
     this.stopEditing();
     this.interaction = { type: 'none' };
     this.stroke = null;
+    this.guides = [];
     this.marquee = null;
     this.selection = new Set();
     this.cameras.set(this.pageId, this.camera);
+    this.inside = undefined;
     this.pageId = id;
     // Страница, открытая впервые, показывает своё содержимое целиком.
     this.camera = this.cameras.get(id) ?? this.fittedCamera() ?? initialCamera;
@@ -382,7 +599,7 @@ export class Editor {
     if (cached?.selection === this.selection && cached.elements === elements) return cached;
     const selected = this.selectedElements();
     const style = this.computeSelectionStyle(selected, cached?.style ?? null);
-    const arrangeableCount = this.arrangementRoots(selected).length;
+    const arrangeableCount = this.arrangementUnits(selected).length;
     this.selectionStyleCache = { selection: this.selection, elements, style, arrangeableCount };
     return this.selectionStyleCache;
   }
@@ -456,23 +673,36 @@ export class Editor {
     });
   }
 
-  /** Выравнивает или распределяет выделенные объекты одной отменяемой правкой. */
+  private arrangementUnits(selected: readonly BoardElement[]) {
+    const units = new Map<string, BoardElement[]>();
+    for (const el of this.arrangementRoots(selected)) {
+      const key = groupKey(el, this.inside) ?? el.id;
+      const unit = units.get(key) ?? [];
+      unit.push(el);
+      units.set(key, unit);
+    }
+    return [...units].flatMap(([id, items]) => {
+      const bounds = contentBounds(items, this.lookup);
+      return bounds ? [{ id, items, bounds }] : [];
+    });
+  }
+
+  /** Группа выравнивается по общей рамке. Содержимое контейнера сдвигается один раз. */
   arrangeSelection(command: Arrangement, options?: ArrangementOptions): void {
     if (this.readOnly) return;
-    const roots = this.arrangementRoots(this.selectedElements());
-    const entries = roots.map((el) => ({ id: el.id, bounds: elementBounds(el, this.lookup) }));
-    const offsets = arrangementOffsets(command, entries, options);
-    if (offsets.size === 0) return;
-    const carried = this.carriedBySelection(new Set(roots.map((el) => el.id)));
-    this.doc.stopCapturing();
-    this.doc.transact(() => {
-      for (const [id, delta] of offsets) this.moveElement(id, delta.x, delta.y);
-      for (const [id, container] of carried) {
-        const delta = offsets.get(container);
+    const units = this.arrangementUnits(this.selectedElements());
+    const offsets = arrangementOffsets(command, units, options);
+    if (!offsets.size) return;
+    const owners = new Map(
+      units.flatMap((unit) => unit.items.map((el) => [el.id, unit.id] as const)),
+    );
+    const carried = this.carriedBySelection(new Set(owners.keys()));
+    this.mutate(() => {
+      for (const [id, owner] of [...owners, ...carried]) {
+        const delta = offsets.get(owners.get(owner) ?? owner);
         if (delta) this.moveElement(id, delta.x, delta.y);
       }
     });
-    this.doc.stopCapturing();
   }
 
   setAutoBind(enabled: boolean): void {
@@ -509,8 +739,19 @@ export class Editor {
   }
 
   setRotation(degrees: number): void {
+    if (this.readOnly || !Number.isFinite(degrees)) return;
     const shape = this.singleSelected();
-    if (!shape || isArrow(shape) || this.readOnly || !Number.isFinite(degrees)) return;
+    if (!shape || isArrow(shape)) {
+      const box = this.selectionBox();
+      if (box)
+        this.mutate(() =>
+          this.transformGroup(this.selectedElements(), box, {
+            ...box,
+            rotation: normalizeRotation(degrees),
+          }),
+        );
+      return;
+    }
     const rotation = normalizeRotation(degrees);
     if ((shape.rotation ?? 0) === rotation) return;
     this.doc.stopCapturing();
@@ -529,17 +770,21 @@ export class Editor {
     if (this.readOnly && tool !== 'select' && tool !== 'comment') return;
     this.tool = tool;
     this.preset = isShapeTool(tool) ? preset : null;
-    if (tool !== 'select') this.selection = new Set();
+    if (tool !== 'select') {
+      this.selection = new Set();
+      this.inside = undefined;
+    }
     this.emit();
   }
 
   select(ids: Iterable<string>): void {
-    this.selection = new Set(ids);
+    this.selection = expandGroups(this.layers, ids, this.inside);
     this.emit();
   }
 
   /** Выделяет всё на открытой странице. */
   selectAll(): void {
+    this.inside = undefined;
     this.select(this.page.list().map((el) => el.id));
   }
 
@@ -657,8 +902,8 @@ export class Editor {
 
   /** Ручки изменения размера для одной выделенной фигуры. */
   handlePositions(): { handle: Handle; point: Point }[] {
-    const el = this.singleSelected();
-    if (!el || isArrow(el) || this.readOnly) return [];
+    const el = this.selectionBox();
+    if (!el || this.readOnly) return [];
     const { x, y, w, h } = el;
     const xs = { w: x, c: x + w / 2, e: x + w };
     const ys = { n: y, c: y + h / 2, s: y + h };
@@ -682,15 +927,15 @@ export class Editor {
   }
 
   rotationHandle(): { top: Point; point: Point } | undefined {
-    const el = this.singleSelected();
-    if (!el || isArrow(el) || this.readOnly || this.tool !== 'select') return;
+    const el = this.selectionBox();
+    if (!el || this.readOnly || this.tool !== 'select') return;
     const top = { x: el.x + el.w / 2, y: el.y };
     return { top: toWorld(el, top), point: toWorld(el, { x: top.x, y: top.y - this.px(30) }) };
   }
 
   private handleAt(world: Point): Handle | undefined {
-    const shape = this.singleSelected();
-    if (!shape || isArrow(shape)) return;
+    const shape = this.selectionBox();
+    if (!shape) return;
     const radius = Math.min(this.px(HANDLE_SIZE_PX), Math.max(shape.w, shape.h) / 4);
     return this.handlePositions().find(
       ({ point }) => Math.abs(point.x - world.x) <= radius && Math.abs(point.y - world.y) <= radius,
@@ -807,13 +1052,16 @@ export class Editor {
       this.interaction = { type: 'arrowEnd', ...arrowEnd, created: false };
       return;
     }
-    const single = this.singleSelected();
+    const single = this.selectionBox();
+    const activeId = this.singleSelected()?.id ?? '';
     const rotation = this.rotationHandle();
-    if (single && !isArrow(single) && rotation && distance(world, rotation.point) <= this.px(11)) {
+    if (single && rotation && distance(world, rotation.point) <= this.px(11)) {
       const pivot = center(single);
       this.interaction = {
         type: 'rotate',
-        id: single.id,
+        items: this.selectedElements(),
+        start: single,
+        id: activeId,
         pivot,
         current: world,
         offset: (single.rotation ?? 0) - direction(pivot, world),
@@ -821,41 +1069,62 @@ export class Editor {
       return;
     }
     const handle = this.handleAt(world);
-    if (handle && single && !isArrow(single)) {
+    if (handle && single) {
       this.interaction = {
         type: 'resize',
-        id: single.id,
+        items: this.selectedElements(),
+        id: activeId,
         handle,
-        start: { x: single.x, y: single.y, w: single.w, h: single.h },
+        start: single,
         origin: world,
       };
       return;
     }
     const hit = this.elementAt(world);
     if (hit) {
+      if (this.inside && !hit.groups?.some((g) => g.id === this.inside)) this.inside = undefined;
       const selected = this.selection.has(hit.id);
       if (!selected) {
-        this.selection = shift ? new Set([...this.selection, hit.id]) : new Set([hit.id]);
+        const unit = this.unit(hit.id);
+        this.selection = shift ? new Set([...this.selection, ...unit]) : unit;
       }
       if (this.readOnly) {
-        if (shift && selected) this.select([...this.selection].filter((id) => id !== hit.id));
+        if (shift && selected) {
+          const unit = this.unit(hit.id);
+          this.select([...this.selection].filter((id) => !unit.has(id)));
+        }
         this.interaction = { type: 'none' };
       } else {
+        const carried = this.carriedBySelection();
         this.interaction = {
           type: 'move',
+          bounds:
+            contentBounds(this.selectedElements(), this.lookup) ?? elementBounds(hit, this.lookup),
+          targets:
+            isArrow(hit) && this.selection.size === 1
+              ? []
+              : guideTargets(
+                  this.page,
+                  new Set([...this.selection, ...carried.keys()]),
+                  this.inside,
+                ),
           origin: world,
           current: world,
-          anchor: elementBounds(hit, this.lookup),
+          anchor: this.selectedGroup
+            ? (contentBounds(this.selectedElements(), this.lookup) ??
+              elementBounds(hit, this.lookup))
+            : elementBounds(hit, this.lookup),
           applied: { x: 0, y: 0 },
           moved: false,
           shiftClick: shift,
           deselectOnClick: shift && selected ? hit.id : undefined,
-          carried: this.carriedBySelection(),
+          carried,
         };
       }
       this.emit();
       return;
     }
+    if (!shift) this.inside = undefined;
     const base = shift ? new Set(this.selection) : new Set<string>();
     this.selection = new Set(base);
     this.interaction = { type: 'marquee', origin: world, current: world, base };
@@ -889,7 +1158,7 @@ export class Editor {
         return;
       case 'move':
         it.current = world;
-        this.updateMoveSnap(input.shift ?? false);
+        this.updateMoveSnap(input.shift ?? false, input.alt ?? false);
         return;
       case 'rotate':
         it.current = world;
@@ -919,7 +1188,7 @@ export class Editor {
           .list()
           .filter((el) => contains(marquee, elementBounds(el, this.lookup)))
           .map((el) => el.id);
-        this.selection = new Set([...it.base, ...inside]);
+        this.selection = expandGroups(this.layers, [...it.base, ...inside], this.inside);
         this.emit();
         return;
       }
@@ -930,7 +1199,7 @@ export class Editor {
     const it = this.interaction;
     if (it.type !== 'arrowEnd' || !it.current || this.readOnly) return;
     const arrow = this.arrow(it.id);
-    if (!arrow) return;
+    if (!arrow || !this.eligible(it.id)) return;
     const other = arrow[it.which === 'start' ? 'end' : 'start'];
     const target = this.autoBind && !alt ? this.bindTargetAt(it.current, other.shapeId) : undefined;
     this.doc.update(it.id, { [it.which]: target ? bindEnd(target, it.current) : it.current });
@@ -942,12 +1211,17 @@ export class Editor {
       return;
     const degrees = direction(it.pivot, it.current) + it.offset;
     const rotation = normalizeRotation(shift ? Math.round(degrees / 15) * 15 : degrees);
+    if (!it.id) {
+      this.transformGroup(it.items, it.start, { ...it.start, rotation });
+      return;
+    }
+    if (!this.eligible(it.id)) return;
     const shape = this.shape(it.id);
     if (shape && (shape.rotation ?? 0) !== rotation) this.doc.update(it.id, { rotation });
   }
 
   /** Пересчитываем с начала жеста: Shift можно переключать даже на неподвижном указателе. */
-  updateMoveSnap(shift: boolean): void {
+  updateMoveSnap(shift: boolean, alt = false): void {
     const it = this.interaction;
     if (it.type !== 'move') return;
     let dx = it.current.x - it.origin.x;
@@ -958,20 +1232,34 @@ export class Editor {
     )
       return;
     it.moved = true;
+    this.guides = [];
     if (shift) {
       const step = visibleGridStep(this.camera.zoom);
       dx = Math.round((it.anchor.x + dx) / step) * step - it.anchor.x;
       dy = Math.round((it.anchor.y + dy) / step) * step - it.anchor.y;
+    } else if (!alt && it.targets.length) {
+      const snap = smartSnap(
+        { ...it.bounds, x: it.bounds.x + dx, y: it.bounds.y + dy },
+        it.targets,
+        this.camera.zoom,
+      );
+      dx += snap.dx;
+      dy += snap.dy;
+      this.guides = snap.lines;
     }
     this.moveSelection(dx - it.applied.x, dy - it.applied.y, it.carried);
     it.applied = { x: dx, y: dy };
+    this.emit();
   }
 
   pointerUp(): void {
+    this.guides = [];
     const it = this.interaction;
     this.interaction = { type: 'none' };
-    if (it.type === 'move' && it.deselectOnClick && !it.moved)
-      this.selection = new Set([...this.selection].filter((id) => id !== it.deselectOnClick));
+    if (it.type === 'move' && it.deselectOnClick && !it.moved) {
+      const unit = this.unit(it.deselectOnClick);
+      this.selection = new Set([...this.selection].filter((id) => !unit.has(id)));
+    }
     if (it.type === 'move' && !it.moved && !it.shiftClick && !this.readOnly) {
       const el = this.singleSelected();
       if (el?.kind === 'uiChecklist') {
@@ -1064,9 +1352,13 @@ export class Editor {
     const carried = new Map<string, string>();
     if (containers.length === 0) return carried;
     for (const el of this.page.list()) {
-      if (selection.has(el.id)) continue;
-      const container = containers.find((candidate) => containsElement(candidate, el, this.lookup));
-      if (container) carried.set(el.id, container.id);
+      if (selection.has(el.id) || el.locked) continue;
+      const parent = containers.find(
+        (candidate) =>
+          (!container(el) || candidate.w * candidate.h > el.w * el.h) &&
+          containsElement(candidate, el, this.lookup),
+      );
+      if (parent) carried.set(el.id, parent.id);
     }
     return carried;
   }
@@ -1080,6 +1372,7 @@ export class Editor {
   }
 
   private moveElement(id: string, dx: number, dy: number): void {
+    if (!this.eligible(id)) return;
     const el = this.lookup(id);
     if (!el) return;
     if (isArrow(el)) {
@@ -1101,15 +1394,11 @@ export class Editor {
    * Тянет ручку размера. Картинка сохраняет пропорции, а с Shift тянется свободно;
    * остальные фигуры наоборот.
    */
-  private resize(
-    it: { id: string; handle: Handle; start: Bounds; origin: Point },
-    world: Point,
-    shift: boolean,
-  ): void {
+  private resize(it: Extract<Interaction, { type: 'resize' }>, world: Point, shift: boolean): void {
     const shape = this.shape(it.id);
-    if (!shape) return;
-    const keepRatio = shift !== (shape.kind === 'image');
-    const angle = shape.rotation ?? 0;
+    if (it.id && !this.eligible(it.id)) return;
+    const keepRatio = shift !== (shape?.kind === 'image');
+    const angle = it.start.rotation ?? 0;
     const local = rotatePoint(world, it.origin, -angle);
     const dx = local.x - it.origin.x;
     const dy = local.y - it.origin.y;
@@ -1148,7 +1437,8 @@ export class Editor {
       x = c.x - w / 2;
       y = c.y - h / 2;
     }
-    this.doc.update(it.id, { x, y, w, h });
+    if (!it.id) this.transformGroup(it.items, it.start, { x, y, w, h, rotation: angle });
+    else this.doc.update(it.id, { x, y, w, h });
   }
 
   /** Файл картинки или вложения под указателем: его открывают двойным щелчком. */
@@ -1160,6 +1450,10 @@ export class Editor {
   doubleClick(screen: Point): void {
     if (this.readOnly) return;
     const hit = this.elementAt(this.toWorld(screen));
+    if (hit?.groups?.length && groupKey(hit, this.inside)) {
+      this.selectLayer(hit.id, true);
+      return;
+    }
     if (hit && hasText(hit)) {
       this.selection = new Set([hit.id]);
       this.startEditing(hit.id, this.toWorld(screen));
@@ -1181,7 +1475,7 @@ export class Editor {
     this.preset = null;
     const hit = this.elementAt(this.toWorld(screen));
     if (!hit) this.selection = new Set();
-    else if (!this.selection.has(hit.id)) this.selection = new Set([hit.id]);
+    else if (!this.selection.has(hit.id)) this.selection = this.unit(hit.id);
     this.emit();
   }
 
@@ -1192,12 +1486,13 @@ export class Editor {
    * ввода, чтобы сохранить правки при смене инструмента или щелчке по холсту.
    */
   startEditing(id: string, origin?: Point | 'new'): void {
-    if (this.readOnly || this.editingId === id) return;
+    if (this.readOnly || this.editingId === id || !this.eligible(id)) return;
     if (this.editingId) this.stopEditing();
     const el = this.lookup(id);
     if (!el || !hasText(el)) return;
     const mode = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
     this.editingNewRows = !!mode && origin === 'new';
+    this.tableDraft = mode === 'table' ? this.doc.tableDraft(id) : undefined;
     this.initialRowText = mode ? el.text : undefined;
     this.editingCell =
       mode && !isArrow(el) && origin && origin !== 'new'
@@ -1215,6 +1510,7 @@ export class Editor {
   }
 
   setEditingText(text: string, fromGrid = false): void {
+    if (this.tableDraft && fromGrid) fitDraft(this.tableDraft, text);
     this.draftFromGrid = fromGrid;
     this.draftText = text;
   }
@@ -1239,6 +1535,7 @@ export class Editor {
     this.editingId = null;
     // Простое открытие и закрытие таблицы не откатывает изменения другого участника.
     if (this.draftText !== this.initialRowText) this.saveText(id, this.draftText);
+    this.tableDraft = undefined;
     this.draftText = '';
     this.emit();
   }
@@ -1262,11 +1559,11 @@ export class Editor {
             : el.h;
         const w =
           columnsOf(after) > columnsOf(before) ? Math.max(el.w, columnsOf(after) * 112) : el.w;
-        if (w === el.w && h === el.h) this.doc.update(id, { text });
+        if (w === el.w && h === el.h) this.doc.update(id, { text }, this.tableDraft);
         else {
           // При добавлении строк и столбцов сохраняем верхний левый угол, включая поворот.
           const c = toWorld(el, { x: el.x + w / 2, y: el.y + h / 2 });
-          this.doc.update(id, { text, w, h, x: c.x - w / 2, y: c.y - h / 2 });
+          this.doc.update(id, { text, w, h, x: c.x - w / 2, y: c.y - h / 2 }, this.tableDraft);
         }
       } else this.doc.update(id, { text });
     }
@@ -1286,11 +1583,13 @@ export class Editor {
 
   duplicateSelection(): void {
     if (this.readOnly) return;
-    const originals = this.selectedElements();
+    const originals = withContents(this.page, this.selection);
     this.add(
       cloneElements(originals, {
         page: this.pageId,
-        offset: { x: DUPLICATE_OFFSET, y: DUPLICATE_OFFSET },
+        offset: originals.some(container)
+          ? { x: (contentBounds(originals, this.lookup)?.w ?? 0) + DUPLICATE_OFFSET, y: 0 }
+          : { x: DUPLICATE_OFFSET, y: DUPLICATE_OFFSET },
         firstZ: this.doc.nextZ(),
         lookup: this.lookup,
       }),
@@ -1304,7 +1603,7 @@ export class Editor {
    * копировать: например, чтобы перенести часть чужой схемы на свою доску.
    */
   copySelection(): readonly BoardElement[] | null {
-    const originals = this.selectedElements();
+    const originals = withContents(this.page, this.selection);
     if (originals.length === 0) return null;
     this.clipboard = cloneElements(originals, {
       page: this.pageId,
@@ -1320,7 +1619,14 @@ export class Editor {
   cutSelection(): readonly BoardElement[] | null {
     if (this.readOnly) return null;
     const copied = this.copySelection();
-    if (copied) this.deleteSelection();
+    if (copied) {
+      this.selection = new Set(
+        withContents(this.page, this.selection)
+          .filter((el) => !el.locked)
+          .map((el) => el.id),
+      );
+      this.deleteSelection();
+    }
     return copied;
   }
 
@@ -1356,7 +1662,9 @@ export class Editor {
         : null;
     const offset: Point = target
       ? { x: target.x - bounds.x - bounds.w / 2, y: target.y - bounds.y - bounds.h / 2 }
-      : { x: DUPLICATE_OFFSET * count, y: DUPLICATE_OFFSET * count };
+      : elements.some(container)
+        ? { x: (bounds.w + DUPLICATE_OFFSET) * count, y: 0 }
+        : { x: DUPLICATE_OFFSET * count, y: DUPLICATE_OFFSET * count };
     const firstZ = this.doc.nextZ();
     this.add(cloneElements(elements, { page: this.pageId, offset, firstZ, lookup }));
     return true;
@@ -1371,7 +1679,8 @@ export class Editor {
     });
     this.doc.stopCapturing();
     this.tool = 'select';
-    this.selection = new Set(copies.map((el) => el.id));
+    this.inside = undefined;
+    this.selection = new Set(copies.filter((el) => !el.hidden && !el.locked).map((el) => el.id));
     this.emit();
   }
 
@@ -1385,7 +1694,11 @@ export class Editor {
     this.doc.stopCapturing();
     this.tool = 'select';
     // Элементы могли встать на другую страницу: например, их вставили, пока открыта была она.
-    this.selection = new Set(elements.filter((el) => el.page === this.pageId).map((el) => el.id));
+    this.selection = new Set(
+      elements
+        .filter((el) => el.page === this.pageId && !el.hidden && !el.locked)
+        .map((el) => el.id),
+    );
     this.emit();
   }
 
@@ -1399,6 +1712,7 @@ export class Editor {
     this.stopEditing();
     this.interaction = { type: 'none' };
     this.stroke = null;
+    this.guides = [];
     this.marquee = null;
     this.doc.restoreFrom(version);
     return true;

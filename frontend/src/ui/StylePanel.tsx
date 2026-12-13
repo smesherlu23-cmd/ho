@@ -1,3 +1,5 @@
+import { GeometryControls } from './GeometryControls';
+import type { ComponentProps } from 'react';
 import type { Arrangement, ArrangementOptions } from '../editor/arrangement';
 import type { BindingState, MixedStyle } from '../editor/Editor';
 import type { StyleProps } from '../model/style';
@@ -68,11 +70,13 @@ export function StylePanel({
   style,
   onChange,
   userId,
+  geometry,
   arrangement,
   rotation,
   binding,
   onDetach,
 }: {
+  geometry?: ComponentProps<typeof GeometryControls>;
   style: MixedStyle;
   rotation?: { degrees: number; onChange: (degrees: number) => void };
   binding?: {
@@ -94,6 +98,7 @@ export function StylePanel({
   const palette = useSavedColors(userId);
   return (
     <aside className={styles.panel} aria-label="Оформление">
+      {geometry && <GeometryControls {...geometry} />}
       {style.stripedRows !== undefined && (
         <StyleSection title="Оформление строк">
           {(

@@ -36,6 +36,7 @@ const CTRL_COMMANDS: Partial<Record<string, (editor: Editor, shift: boolean) => 
   y: (editor) => editor.redo(),
   a: (editor) => editor.selectAll(),
   d: (editor) => editor.duplicateSelection(),
+  g: (editor, shift) => (shift ? editor.ungroupSelection() : editor.groupSelection()),
   // Масштаб доски вместо масштаба страницы браузера.
   '=': (editor) => editor.zoomBy(ZOOM_STEP),
   '+': (editor) => editor.zoomBy(ZOOM_STEP),
@@ -69,13 +70,22 @@ export function handleShortcut(editor: Editor, input: KeyInput): boolean {
     zoom(editor);
     return true;
   }
+  const step = input.shift ? 10 : 1;
   switch (input.key.toLowerCase()) {
+    case 'arrowup':
+      return editor.nudge(0, -step);
+    case 'arrowdown':
+      return editor.nudge(0, step);
+    case 'arrowleft':
+      return editor.nudge(-step, 0);
+    case 'arrowright':
+      return editor.nudge(step, 0);
     case 'delete':
     case 'backspace':
       editor.deleteSelection();
       return true;
     case 'escape':
-      editor.select([]);
+      editor.leaveGroup();
       editor.setTool('select');
       return true;
     case 'enter':

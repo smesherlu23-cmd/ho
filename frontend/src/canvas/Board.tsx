@@ -272,11 +272,12 @@ export function Board({
       if (e.key === 'Alt') {
         flushMoves();
         editor.updateArrowEnd(e.altKey);
+        editor.updateMoveSnap(e.shiftKey, e.altKey);
         return;
       }
       if (e.key === 'Shift') {
         flushMoves();
-        editor.updateMoveSnap(e.shiftKey);
+        editor.updateMoveSnap(e.shiftKey, e.altKey);
         editor.updateRotation(e.shiftKey);
         return;
       }

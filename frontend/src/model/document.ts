@@ -1,3 +1,4 @@
+import { startTable, writeTable, tableText, type TableDraft } from './tableSync';
 import * as Y from 'yjs';
 import { cloneElements } from './clone';
 import { newId } from './ids';
@@ -204,7 +205,13 @@ export class BoardDocument {
   private parseAt(key: string): BoardElement | undefined {
     const map = this.elements.get(key);
     // Элемент мог прийти от другого клиента: битые данные пропускаем, а не рисуем.
-    const element = isFieldMap(map) ? parseElement(map.toJSON()) : null;
+    if (!isFieldMap(map)) return;
+    const fields: Record<string, unknown> = map.toJSON();
+    // Отмена одной из двух одновременных записей может убрать последнюю копию text.
+    if (fields.kind === 'uiTable' && typeof fields.text !== 'string')
+      fields.text = fields.tableBase;
+    const element = parseElement(fields);
+    if (element?.kind === 'uiTable') element.text = tableText(map, element.text);
     return element ? Object.freeze(element) : undefined;
   }
 
@@ -316,13 +323,27 @@ export class BoardDocument {
     });
   }
 
-  update(id: string, patch: Partial<BoardElement>): void {
+  tableDraft(id: string) {
+    const map = fieldsAt(this.elements, id);
+    const el = this.get(id);
+    return map && el?.kind === 'uiTable' ? startTable(map, el.text) : undefined;
+  }
+
+  update(id: string, patch: Partial<BoardElement>, draft?: TableDraft): void {
     const map = fieldsAt(this.elements, id);
     if (!map) return;
+    // Исходная сетка нужна и после Ctrl+Z, пока у других участников есть правки.
+    // Миграция проходит отдельно от истории редактирования.
+    if (typeof patch.text === 'string' && map.get('kind') === 'uiTable' && !map.has('tableBase')) {
+      map.set('tableBase', map.get('text'));
+    }
     this.transact(() => {
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'id' || key === 'kind' || key === 'page') continue;
-        map.set(key, value);
+        if (key === 'text' && typeof value === 'string' && map.get('kind') === 'uiTable') {
+          const table = draft ?? this.tableDraft(id);
+          if (table) writeTable(map, table, value);
+        } else map.set(key, value);
       }
       this.touch(id);
     });

@@ -12,6 +12,10 @@ function same(a: EditorState, b: EditorState): boolean {
     a.endBinding === b.endBinding &&
     a.canDetach === b.canDetach &&
     a.rotation === b.rotation &&
+    a.geometry?.x === b.geometry?.x &&
+    a.geometry?.y === b.geometry?.y &&
+    a.geometry?.w === b.geometry?.w &&
+    a.geometry?.h === b.geometry?.h &&
     a.arrowStyle === b.arrowStyle &&
     a.selectionStyle === b.selectionStyle &&
     a.arrangeableCount === b.arrangeableCount &&

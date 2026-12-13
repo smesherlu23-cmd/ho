@@ -14,7 +14,7 @@ export function elementAt(
   const lookup = (id: string) => source.get(id);
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i];
-    if (el && hitTest(el, world, lookup, tolerance)) return el;
+    if (el && !el.hidden && !el.locked && hitTest(el, world, lookup, tolerance)) return el;
   }
   return undefined;
 }
@@ -41,7 +41,7 @@ export function bindTargetAt(
   const lookup = (id: string) => source.get(id);
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i];
-    if (!el || el.id === exclude || !isConnectable(el)) continue;
+    if (!el || el.hidden || el.id === exclude || !isConnectable(el)) continue;
     if (hitTest(el, world, lookup, tolerance)) return el;
   }
   return undefined;

@@ -64,6 +64,8 @@ export function Toolbar({
   onAutoBindChange,
   arrowStyle,
   onArrowStyleChange,
+  layersOpen,
+  onLayersToggle,
   shapesOpen,
   onShapesToggle,
   onInsertFile,
@@ -80,6 +82,8 @@ export function Toolbar({
   arrowStyle: ArrowStyle;
   onArrowStyleChange: (patch: Partial<ArrowStyle>) => void;
   /** Открыта ли панель «Фигуры». */
+  layersOpen?: boolean;
+  onLayersToggle?: () => void;
   shapesOpen: boolean;
   onShapesToggle: () => void;
   /** Выбор картинки или файла с диска. */
@@ -89,6 +93,29 @@ export function Toolbar({
 }) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Инструменты">
+      {onLayersToggle && (
+        <button
+          type="button"
+          className={styles.button}
+          aria-label="Слои"
+          title="Слои"
+          aria-pressed={layersOpen}
+          onClick={onLayersToggle}
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeLinejoin="round"
+            strokeWidth="1.6"
+            aria-hidden="true"
+          >
+            <path d="M1 6l9-4 9 4-9 4zM1 10l9 4 9-4M1 14l9 4 9-4" />
+          </svg>
+        </button>
+      )}
       {TOOLS.map((t) => (
         <IconButton
           key={t.id}

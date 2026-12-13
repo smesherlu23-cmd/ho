@@ -146,6 +146,25 @@ export function parseElement(value: unknown): BoardElement | null {
   if (!isRecord(value) || !isString(value.id) || !isNumber(value.z) || !isString(value.stroke)) {
     return null;
   }
+  const groups = Array.isArray(value.groups)
+    ? value.groups.flatMap((g: unknown) =>
+        isRecord(g) && isString(g.id) && g.id
+          ? [
+              {
+                id: g.id,
+                ...(isString(g.name) && g.name && { name: g.name }),
+                ...(isNumber(g.rotation) && { rotation: g.rotation % 360 }),
+              },
+            ]
+          : [],
+      )
+    : [];
+  const layer = {
+    ...(groups.length && { groups }),
+    ...(value.hidden === true && { hidden: true }),
+    ...(value.locked === true && { locked: true }),
+    ...(isString(value.layerName) && value.layerName && { layerName: value.layerName }),
+  };
   const { id, z, stroke } = value;
   // Элементы, нарисованные до появления страниц, лежат на первой странице.
   const page = isString(value.page) ? value.page : DEFAULT_PAGE;
@@ -158,6 +177,7 @@ export function parseElement(value: unknown): BoardElement | null {
     const defaults = DEFAULT_ARROW_STYLE;
     return {
       id,
+      ...layer,
       kind: 'arrow',
       page,
       start,
@@ -178,6 +198,7 @@ export function parseElement(value: unknown): BoardElement | null {
   }
   if (!isString(text) || !isString(fill)) return null;
   const shape = {
+    ...layer,
     id,
     kind,
     page,

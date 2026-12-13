@@ -1,3 +1,4 @@
+import { withContents } from '../model/layers';
 import type { ElementSource } from '../model/document';
 import { contentBounds } from '../model/geometry';
 import { type Bounds, isArrow } from '../model/types';
@@ -30,7 +31,10 @@ export interface ExportPlan {
  * Если картинка не влезает в пределы браузера, масштаб уменьшается.
  */
 export function planExport(source: ElementSource, scale: number): ExportPlan | null {
-  const content = contentBounds(source.list(), (id) => source.get(id));
+  const content = contentBounds(
+    source.list().filter((el) => !el.hidden),
+    (id) => source.get(id),
+  );
   if (!content) return null;
   const bounds: Bounds = {
     x: content.x - EXPORT_PADDING,
@@ -55,14 +59,14 @@ export function planExport(source: ElementSource, scale: number): ExportPlan | n
 }
 
 /**
- * Только выделенные элементы страницы. Фигуры, к которым привязаны их стрелки, ищутся
+ * Выделенные элементы страницы вместе с содержимым контейнеров. Фигуры, к которым привязаны их стрелки, ищутся
  * среди всех элементов страницы: стрелка не теряет концы, даже если фигуру не выделили.
  */
 export function selectionSource(
   page: ElementSource,
   selection: ReadonlySet<string>,
 ): ElementSource {
-  const list = page.list().filter((el) => selection.has(el.id));
+  const list = withContents(page, selection);
   return { list: () => list, get: (id) => page.get(id) };
 }
 

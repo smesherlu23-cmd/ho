@@ -66,7 +66,7 @@ export function toLocal(shape: ShapeElement, point: Point): Point {
   return shape.rotation ? rotatePoint(point, center(shape), -shape.rotation) : point;
 }
 
-export function toWorld(shape: ShapeElement, point: Point): Point {
+export function toWorld(shape: Bounds & { rotation?: number }, point: Point): Point {
   return shape.rotation ? rotatePoint(point, center(shape), shape.rotation) : point;
 }
 

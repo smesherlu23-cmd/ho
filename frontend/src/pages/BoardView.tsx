@@ -1,3 +1,4 @@
+import { LayersPanel } from '../ui/LayersPanel';
 import { type ReactNode, useRef, useState } from 'react';
 import { ZOOM_STEP } from '../canvas/camera';
 import { Board } from '../canvas/Board';
@@ -53,6 +54,7 @@ export function BoardView({
   aside?: ReactNode;
 }) {
   const state = useEditorState(editor);
+  const [layersOpen, setLayersOpen] = useState(false);
   const [shapesOpen, setShapesOpen] = useState(false);
   /** Где открыто контекстное меню холста; null — закрыто. */
   const [menuAt, setMenuAt] = useState<Point | null>(null);
@@ -111,7 +113,15 @@ export function BoardView({
                   arrowStyle={state.arrowStyle}
                   onArrowStyleChange={(patch) => editor.setArrowStyle(patch)}
                   shapesOpen={shapesOpen}
-                  onShapesToggle={() => setShapesOpen(!shapesOpen)}
+                  onShapesToggle={() => {
+                    setLayersOpen(false);
+                    setShapesOpen(!shapesOpen);
+                  }}
+                  layersOpen={layersOpen}
+                  onLayersToggle={() => {
+                    setShapesOpen(false);
+                    setLayersOpen(!layersOpen);
+                  }}
                   onInsertFile={() => picker.current?.click()}
                   onUndo={() => editor.undo()}
                   onRedo={() => editor.redo()}
@@ -147,6 +157,9 @@ export function BoardView({
               </p>
             )}
           </div>
+          {layersOpen && !state.readOnly && (
+            <LayersPanel editor={editor} onClose={() => setLayersOpen(false)} />
+          )}
           {shapesOpen && !state.readOnly && (
             <ShapePanel
               tool={state.tool}
@@ -162,6 +175,11 @@ export function BoardView({
                 key={userId}
                 userId={userId}
                 style={state.selectionStyle ?? {}}
+                geometry={
+                  state.geometry
+                    ? { box: state.geometry, change: (patch) => editor.setGeometry(patch) }
+                    : undefined
+                }
                 rotation={
                   state.rotation === null
                     ? undefined

@@ -135,7 +135,10 @@ function drawPath(ctx: CanvasRenderingContext2D, el: ShapeElement, theme: Theme)
 }
 
 /** Применяется внутри пары save/restore фигуры и её выделения. */
-export function rotateContext(ctx: CanvasRenderingContext2D, shape: ShapeElement): void {
+export function rotateContext(
+  ctx: CanvasRenderingContext2D,
+  shape: Bounds & { rotation?: number },
+): void {
   if (!shape.rotation) return;
   const c = center(shape);
   ctx.translate(c.x, c.y);
@@ -460,6 +463,7 @@ export function drawScene(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   for (const el of source.list()) {
+    if (el.hidden) continue;
     if (viewport && !intersects(viewport, elementBounds(el, lookup))) continue;
     const editing = el.id === editingId;
     if (isArrow(el)) drawArrow(ctx, el, arrowPath(el, lookup), editing, theme);

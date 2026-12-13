@@ -1,3 +1,6 @@
+import { selectionSource } from '../canvas/exportImage';
+import { smartSnap } from './guides';
+import { changeAxis } from '../model/tableSync';
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { elementBounds, resolveArrow } from '../model/geometry';
@@ -929,4 +932,180 @@ describe('Editor.restoreVersion', () => {
     expect(editor.restoreVersion(new BoardDocument())).toBe(false);
     expect(editor.doc.has('a')).toBe(true);
   });
+});
+
+describe('макеты', () => {
+  it('aligns a group as one object, rotates and scales independent copies', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('a', 0, 0));
+    editor.doc.add(rectangle('b', 200, 0));
+    editor.selectAll();
+    editor.groupSelection();
+    const group = defined(editor.selectedGroup);
+    expect(editor.getState().arrangeableCount).toBe(1);
+    editor.select(['a']);
+    expect(editor.selection.size).toBe(2);
+    editor.setGeometry({ x: -2.5, w: 600, h: 200 });
+    expect(editor.doc.get('b')).toMatchObject({ x: 397.5, w: 200, h: 200 });
+    editor.undo();
+    expect(editor.selectionBox()).toMatchObject({ x: 0, w: 300, h: 100 });
+    editor.setRotation(90);
+    expect(editor.selectionBox()?.w).toBeCloseTo(300);
+    expect(editor.doc.get('a')).toMatchObject({ rotation: 90 });
+    editor.duplicateSelection();
+    expect(editor.selectedGroup?.id).not.toBe(group.id);
+    editor.nudge(50, 0);
+    expect(editor.doc.get('a')).toMatchObject({ x: 100 });
+    editor.selectAll();
+    editor.arrangeSelection('row', { gap: 24 });
+    expect(editor.getState().arrangeableCount).toBe(2);
+    editor.groupSelection();
+    expect(editor.selectedGroup?.id).not.toBe(group.id);
+    editor.selectLayer('a', true);
+    editor.leaveGroup();
+    expect(editor.selectedGroup?.id).toBe(group.id);
+    editor.leaveGroup();
+    expect(editor.selection.size).toBe(4);
+    editor.ungroupSelection();
+    editor.select(['a']);
+    expect(editor.selectedGroup?.id).toBe(group.id);
+    editor.selectLayer('a', true);
+    expect([...editor.selection]).toEqual(['a']);
+    editor.leaveGroup();
+    editor.ungroupSelection();
+    expect(editor.doc.get('b')?.groups).toBeUndefined();
+  });
+
+  it('persists layer order and flags, excludes hidden and locked objects from editing', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('a', 0, 0));
+    editor.doc.add({ ...rectangle('b', 0, 0), z: 2 });
+    editor.reorder(['a'], 'front');
+    expect(editor.layers.at(-1)?.id).toBe('a');
+    editor.reorder(['a'], { id: 'b', above: false });
+    expect(editor.layers.at(-1)?.id).toBe('b');
+    editor.selectAll();
+    editor.setLayer(['a'], { layerName: 'Секция', locked: true });
+    editor.setLayer(['b'], { hidden: true });
+    expect(editor.page.list().map((el) => el.layerName)).toEqual(['Секция']);
+    expect(editor.selection.size).toBe(0);
+    editor.selectAll();
+    editor.deleteSelection();
+    expect(editor.layers.length).toBe(2);
+    editor.setLayer(['a'], { locked: false });
+    editor.selectLayer('a');
+    expect(editor.nudge(1, 10)).toBe(true);
+    expect(editor.doc.get('a')).toMatchObject({ x: 1, y: 10 });
+    editor.setReadOnly(true);
+    editor.setLayer(['b'], { hidden: false });
+    expect(editor.doc.get('b')?.hidden).toBe(true);
+  });
+
+  it('copies and exports only visible contents with the frame, keeping bindings internal', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('frame', 0, 0), kind: 'uiPhone', w: 500, h: 500, z: 0 });
+    editor.doc.add(rectangle('a', 20, 30));
+    editor.doc.add(rectangle('b', 230, 30));
+    editor.doc.add({ ...rectangle('c', 30, 180), hidden: true });
+    editor.doc.add(rectangle('outside', 450, 450));
+    editor.setTool('arrow');
+    drag(editor, [70, 80], [280, 80]);
+    editor.select(['frame']);
+    const copy = defined(editor.copySelection() ?? undefined);
+    expect(copy).toHaveLength(4);
+    expect(
+      selectionSource(editor.page, editor.selection)
+        .list()
+        .map((el) => el.kind),
+    ).toEqual(copy.map((el) => el.kind));
+    const arrow = copy.find((el) => el.kind === 'arrow');
+    expect(copy.some((el) => el.id === arrow?.start.shapeId)).toBe(true);
+    expect(copy.some((el) => el.id === arrow?.end.shapeId)).toBe(true);
+    editor.duplicateSelection();
+    editor.nudge(9, 3);
+    expect(editor.doc.get('a')).toMatchObject({ x: 20, y: 30 });
+    editor.select(['frame']);
+    editor.setGeometry({ x: 800 });
+    expect(editor.doc.get('a')).toMatchObject({ x: 820, y: 30 });
+  });
+
+  it('snaps with a screen-space tolerance, toggles Alt mid-drag and clears guides on release', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('a', 0, 0));
+    editor.doc.add(rectangle('b', 300, 50));
+    editor.pointerDown({ x: 50, y: 50 });
+    editor.pointerMove({ x: 100, y: 98 });
+    expect(editor.doc.get('a')).toMatchObject({ x: 50, y: 50 });
+    expect(editor.guides.some((g) => g.distance === 150)).toBe(true);
+    editor.updateMoveSnap(false, true);
+    expect(editor.guides).toEqual([]);
+    expect(editor.doc.get('a')).toMatchObject({ y: 48 });
+    editor.updateMoveSnap(false);
+    editor.pointerUp();
+    expect(editor.guides).toEqual([]);
+    const frame = { x: 0, y: 0, w: 300, h: 300, frame: true };
+    const box = { x: 98, y: 98, w: 100, h: 100 };
+    expect(smartSnap(box, [frame], 3).dx).toBe(0);
+    expect(smartSnap(box, [frame], 1).lines.filter((g) => g.distance === 100)).toHaveLength(4);
+    const aligned = smartSnap(
+      box,
+      [
+        { ...frame, w: 60, h: 100 },
+        { ...frame, x: 240, w: 60, h: 100 },
+      ],
+      1,
+    );
+    const repeat = smartSnap(
+      { ...box, x: 242 },
+      [
+        { ...frame, w: 100, h: 200 },
+        { ...frame, x: 120, w: 100, h: 200 },
+      ],
+      1,
+    );
+    expect(repeat.dx).toBe(-2);
+    expect(repeat.lines.filter((g) => g.distance === 20)).toHaveLength(2);
+    expect(aligned.dx).toBe(2);
+    expect(aligned.lines.filter((g) => g.distance === 40)).toHaveLength(2);
+  });
+
+  it.each(['offline', 'live', 'reordered', 'inserted'])(
+    'merges concurrent table drafts (%s)',
+    (mode) => {
+      const a = new Editor(),
+        b = new Editor();
+      a.doc.add({ ...rectangle('table', 0, 0), kind: 'uiTable', text: 'А | 1\nБ | 2' });
+      const send = (src: Editor, to: Editor) =>
+        Y.applyUpdate(to.doc.doc, Y.encodeStateAsUpdate(src.doc.doc));
+      send(a, b);
+      a.startEditing('table');
+      b.startEditing('table');
+      if (mode === 'reordered') changeAxis(defined(a.tableDraft), 'row', 0, 'after');
+      if (mode === 'inserted') changeAxis(defined(a.tableDraft), 'column', 0, 'insert');
+      a.setEditingText(
+        mode === 'reordered'
+          ? 'Б\t2\nАА\t1'
+          : mode === 'inserted'
+            ? 'АА\t+\t1\nБ\t-\t2'
+            : 'АА\t1\nБ\t2',
+        true,
+      );
+      a.stopEditing();
+      if (mode === 'live') send(a, b);
+      b.setEditingText('А\t1\nБ\t22', true);
+      b.stopEditing();
+      send(b, a);
+      send(a, b);
+      const merged =
+        mode === 'reordered'
+          ? 'Б\t22\nАА\t1'
+          : mode === 'inserted'
+            ? 'АА\t+\t1\nБ\t-\t22'
+            : 'АА\t1\nБ\t22';
+      expect(a.doc.get('table')?.text).toBe(merged);
+      expect(b.doc.get('table')?.text).toBe(merged);
+      b.undo();
+      expect(b.doc.get('table')?.text).toContain('АА');
+    },
+  );
 });

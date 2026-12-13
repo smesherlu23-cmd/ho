@@ -1,3 +1,4 @@
+import { drawGuides } from './guides';
 import type { Peer } from '../collab/presence';
 import type { Editor } from '../editor/Editor';
 import { elementBounds, resolveArrow } from '../model/geometry';
@@ -15,15 +16,23 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
   ctx.strokeStyle = theme.selection;
   ctx.lineWidth = 1.25 / zoom;
   ctx.setLineDash(editor.selection.size > 1 ? [4 / zoom, 3 / zoom] : []);
-  for (const id of editor.selection) {
-    const el = editor.page.get(id);
-    if (!el || isArrow(el)) continue;
-    const pad = 4 / zoom;
+  const group = editor.selectedGroup && editor.selectionBox();
+  if (group) {
     ctx.save();
-    rotateContext(ctx, el);
-    ctx.strokeRect(el.x - pad, el.y - pad, el.w + pad * 2, el.h + pad * 2);
+    rotateContext(ctx, group);
+    const d = 4 / zoom;
+    ctx.strokeRect(group.x - d, group.y - d, group.w + 2 * d, group.h + 2 * d);
     ctx.restore();
-  }
+  } else
+    for (const id of editor.selection) {
+      const el = editor.page.get(id);
+      if (!el || isArrow(el)) continue;
+      const pad = 4 / zoom;
+      ctx.save();
+      rotateContext(ctx, el);
+      ctx.strokeRect(el.x - pad, el.y - pad, el.w + pad * 2, el.h + pad * 2);
+      ctx.restore();
+    }
   ctx.setLineDash([]);
 
   const size = HANDLE_PX / zoom;
@@ -187,6 +196,7 @@ export function renderOverlay(
 
   drawPeers(ctx, editor, peers, dpr, theme);
   drawSelection(ctx, editor, theme);
+  drawGuides(ctx, editor.guides, editor.camera.zoom, theme);
   drawStroke(ctx, editor, theme);
 
   if (editor.marquee) {
