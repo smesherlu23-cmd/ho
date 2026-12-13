@@ -102,30 +102,33 @@
   top: var(--inset);
 }
 .toolbar {
-  flex-direction: column;
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 5px;
+  top: var(--inset);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - var(--inset) * 2);
+  padding: 4px;
+  gap: 1px;
 }
 .toolbar .button {
-  width: 38px;
-  height: 38px;
+  width: clamp(26px, 9.5cqw, 38px);
   position: relative;
+  height: 34px;
+  min-width: 0;
 }
 .toolbar svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+}
+.toolbar .divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
 }
 .divider {
   width: 1px;
   height: 20px;
   margin: 0 4px;
   background: var(--border);
-}
-.toolbar .divider {
-  width: 24px;
-  height: 1px;
-  margin: 3px 0;
 }
 .named {
   display: flex;
@@ -211,9 +214,9 @@
   .toolbar .button:is(:hover, :focus-visible)::after {
     content: attr(data-tip);
     position: absolute;
-    left: calc(100% + 14px);
-    top: 50%;
-    transform: translateY(-50%);
+    left: 50%;
+    top: calc(100% + 12px);
+    transform: translateX(-50%);
     border-radius: 6px;
     background: var(--bg-active);
     color: var(--text-on-active);
@@ -224,48 +227,25 @@
     pointer-events: none;
   }
 }
-@container canvas (max-width:680px) or (max-height:536px) {
-  .toolbar {
-    top: var(--rail-top);
-    left: 50%;
-    transform: translateX(-50%);
-    flex-direction: row;
-    width: max-content;
-    max-width: calc(100% - var(--inset) * 2);
-    padding: 4px;
-    gap: 1px;
-  }
-  .toolbar .button {
-    width: clamp(26px, 9.5cqw, 38px);
-    height: 34px;
-    min-width: 0;
-  }
-  .toolbar svg {
-    width: 20px;
-  }
-  .toolbar .divider {
-    width: 1px;
-    height: 18px;
-    margin: 0 2px;
-  }
-  .toolbar .button:is(:hover, :focus-visible)::after {
-    display: none;
-  }
-  .library {
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-  }
-}
-@container canvas (max-height:536px) and (min-width: 720px) {
+@container canvas (max-width:999px) {
   .toolbar {
     left: auto;
     right: var(--inset);
     transform: none;
-    top: var(--inset);
   }
+  .toolbar .button:is(:hover, :focus-visible)::after {
+    display: none;
+  }
+}
+@container canvas (width < 720px) {
+  .toolbar {
+    top: var(--rail-top);
+    right: auto;
+  }
+  .toolbar,
   .library {
-    transform: none;
-    left: var(--inset);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
   }
 }

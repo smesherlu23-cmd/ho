@@ -38,7 +38,7 @@
 .stage[data-map='true'] {
   --bottom-space: 222px;
 }
-@container canvas (max-height:536px) and (min-width:720px) {
+@container canvas (min-width:720px) and (max-width:999px) {
   .stage > * {
     --options-top: var(--rail-top);
   }
@@ -318,7 +318,7 @@
 .stage[data-focus='true'] > :is([data-chrome], aside, nav, .navigator) {
   display: none;
 }
-@container canvas (max-width:680px) {
+@container canvas (width < 720px) {
   .stage[data-library='true'] > aside[aria-label='Оформление'],
   .stage[data-library='true'] aside[aria-label='Настройки инструмента'] {
     display: none;

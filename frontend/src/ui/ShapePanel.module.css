@@ -1,7 +1,7 @@
 .panel {
   position: absolute;
   top: var(--rail-top);
-  left: calc(var(--inset) + 62px);
+  left: var(--inset);
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -158,7 +158,7 @@
   line-height: 1.1;
 }
 
-@container canvas (max-width:680px) or (max-height:536px) {
+@container canvas (width < 720px) {
   .panel {
     left: var(--inset);
     top: var(--options-top);

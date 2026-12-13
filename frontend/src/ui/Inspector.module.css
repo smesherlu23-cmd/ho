@@ -53,7 +53,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-@container canvas (max-width: 680px) or (max-height: 536px) {
+@container canvas (max-width: 999px) {
   .panel {
     top: var(--options-top);
     max-height: max(86px, calc(100% - var(--options-top) - var(--bottom-space)));
