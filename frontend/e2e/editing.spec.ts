@@ -573,3 +573,42 @@ test('workspace keeps tools in place and leaves room for the minimap and mobile 
   await expect(library).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('formats text and bends a curved line with the middle handle', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Подписи и линии');
+  await openBoard(page, board);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.keyboard.press('KeyT');
+  const p = await onCanvas(page, 450, 180);
+  await page.mouse.click(p.x, p.y);
+  const field = page.getByRole('textbox', { name: 'Текст фигуры' });
+  await field.fill('Оплата');
+  await field.press('Control+Enter');
+  await page.getByLabel('Шрифт', { exact: true }).selectOption({ label: 'Times New Roman' });
+  const size = page.getByLabel('Свой размер шрифта');
+  await size.fill('27');
+  await size.press('Enter');
+  await page.keyboard.press('Control+b');
+  await expect
+    .poll(async () => (await serverContent(page, board))[0])
+    .toMatchObject({ fontFamily: 'times', fontSize: 27, bold: true });
+  await button('Линия').first().click();
+  await button('Кривая').click();
+  const point = await onCanvas(page, 300, 400);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 300, point.y, { steps: 5 });
+  await page.mouse.up();
+  await page.mouse.move(point.x + 150, point.y - 60);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 150, point.y + 90, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await serverContent(page, board)).find((el) => el.kind === 'arrow'))
+    .toMatchObject({ route: 'curve', curvature: 0.3, startHead: 'none', endHead: 'none' });
+  await button('Сбросить изгиб').click();
+  await expect
+    .poll(async () => (await serverContent(page, board)).find((el) => el.kind === 'arrow'))
+    .toMatchObject({ curvature: -0.2 });
+});

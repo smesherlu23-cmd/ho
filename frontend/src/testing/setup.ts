@@ -59,3 +59,9 @@ class VisibleObserver implements IntersectionObserver {
   }
 }
 window.IntersectionObserver = VisibleObserver;
+
+// В jsdom нет CSS Font Loading API. В тестах загрузка завершается сразу.
+Object.defineProperty(document, 'fonts', {
+  configurable: true,
+  value: Object.assign(new EventTarget(), { load: () => Promise.resolve([]) }),
+});

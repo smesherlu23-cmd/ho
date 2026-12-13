@@ -1,7 +1,7 @@
 import { drawGuides } from './guides';
 import type { Peer } from '../collab/presence';
 import type { Editor } from '../editor/Editor';
-import { elementBounds, resolveArrow } from '../model/geometry';
+import { elementBounds, arrowPath, bendHandle } from '../model/geometry';
 import { isArrow } from '../model/types';
 import { screenToWorld, worldToScreen } from './camera';
 import { drawGrid } from './grid';
@@ -61,9 +61,28 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
     ctx.stroke();
   }
 
+  const target = editor.bindingTarget();
+  if (target) {
+    ctx.save();
+    rotateContext(ctx, target);
+    const pad = 4 / zoom;
+    ctx.setLineDash([4 / zoom, 3 / zoom]);
+    ctx.strokeRect(target.x - pad, target.y - pad, target.w + 2 * pad, target.h + 2 * pad);
+    ctx.restore();
+  }
   const arrow = editor.selectedArrow();
   if (arrow) {
-    const endpoints = resolveArrow(arrow, lookup);
+    const endpoints = arrowPath(arrow, lookup);
+    const handle = bendHandle(arrow, endpoints, zoom)?.grip;
+    if (handle && !editor.editingId) {
+      ctx.save();
+      ctx.translate(handle.x, handle.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = theme.handleFill;
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.strokeRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
     for (const side of ['start', 'end'] as const) {
       const p = endpoints[side];
       ctx.fillStyle = arrow[side].shapeId ? theme.selection : theme.handleFill;

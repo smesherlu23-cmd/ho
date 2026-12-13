@@ -107,8 +107,8 @@ export const SHAPE_KINDS = [
 
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
-/** straight — отрезок между концами, elbow — ломаная из горизонтальных и вертикальных участков. */
-export type ArrowRoute = 'straight' | 'elbow';
+/** straight — отрезок, elbow — ломаная под прямыми углами, curve — дуга Безье. */
+export type ArrowRoute = 'straight' | 'elbow' | 'curve';
 
 /**
  * Наконечник на конце стрелки. Кроме обычных стрелок, это обозначения UML (пустой
@@ -171,15 +171,31 @@ export const STROKE_WIDTHS = [1.5, 3, 5] as const;
 /** Толщина, которую ещё принимаем от других участников: дальше линия закрывает всё вокруг. */
 export const MAX_STROKE_WIDTH = 16;
 
-/** Семейство шрифта текста: без засечек (шрифт интерфейса), с засечками и моноширинный. */
-export const FONT_FAMILIES = ['sans', 'serif', 'mono'] as const;
+/** Стабильные ключи шрифтов в документе. */
+export const FONT_FAMILIES = [
+  'sans',
+  'serif',
+  'mono',
+  'times',
+  'arial',
+  'inter',
+  'roboto',
+  'openSans',
+  'georgia',
+  'verdana',
+  'trebuchet',
+  'courier',
+] as const;
 export type FontFamily = (typeof FONT_FAMILIES)[number];
 
 export const TEXT_ALIGNS = ['left', 'center', 'right'] as const;
 export type TextAlign = (typeof TEXT_ALIGNS)[number];
 
 /** Размеры шрифта на панели. */
-export const FONT_SIZES = [12, 14, 16, 20, 24, 32, 48, 64] as const;
+export const FONT_SIZES = [
+  8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 44, 48, 56, 60, 64, 72,
+  80, 96, 112, 128, 144, 160,
+] as const;
 /** Границы размера шрифта, который принимаем от других участников. */
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 160;
@@ -277,10 +293,16 @@ export interface ArrowEnd {
   anchor?: Point;
 }
 
-export interface ArrowElement extends ArrowStyle, Layer {
+export interface ArrowElement extends ArrowStyle, TextFormat, Layer {
   id: string;
   strokeWidth?: number;
   kind: 'arrow';
+  /** Отклонение середины дуги от хорды в долях длины хорды. */
+  curvature?: number;
+  /** Положение среднего участка ломаной между концами. */
+  elbowPosition?: number;
+  /** Обход для концов на одной оси, в долях длины соединения. */
+  detour?: number;
   page: string;
   start: ArrowEnd;
   end: ArrowEnd;

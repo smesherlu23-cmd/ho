@@ -178,12 +178,19 @@ export function parseElement(value: unknown): BoardElement | null {
     return {
       id,
       ...layer,
+      ...parseTextFormat(value),
       kind: 'arrow',
       page,
       start,
       end,
       text: isString(value.text) ? value.text : '',
-      route: value.route === 'elbow' ? 'elbow' : 'straight',
+      route: value.route === 'elbow' || value.route === 'curve' ? value.route : 'straight',
+      ...(isNumber(value.curvature) &&
+        Math.abs(value.curvature) <= 2 && { curvature: value.curvature }),
+      ...(isNumber(value.detour) && Math.abs(value.detour) <= 2 && { detour: value.detour }),
+      ...(isNumber(value.elbowPosition) &&
+        value.elbowPosition >= 0.05 &&
+        value.elbowPosition <= 0.95 && { elbowPosition: value.elbowPosition }),
       startHead: isArrowHead(value.startHead) ? value.startHead : defaults.startHead,
       endHead: isArrowHead(value.endHead) ? value.endHead : defaults.endHead,
       strokeStyle: arrowStrokeStyle(value),

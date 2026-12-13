@@ -33,7 +33,7 @@ import { ShareDialog } from './share/ShareDialog';
 const STATUS_TEXT: Record<ConnectionStatus, string> = {
   connecting: 'Подключение…',
   connected: 'В сети',
-  disconnected: 'Нет связи: изменения сохранятся и отправятся позже',
+  disconnected: 'Нет связи с сервером',
   'not-found': 'Доска не найдена',
   forbidden: 'Нет доступа',
 };
@@ -81,10 +81,10 @@ export function BoardPage({
   const { versions } = useSnapshot(session.versions);
 
   useEffect(() => {
-    const stop = session.start();
     const offStatus = session.subscribe(() => {
       setStatus(session.status);
     });
+    const stop = session.start();
     return () => {
       offStatus();
       stop();
@@ -180,84 +180,102 @@ export function BoardPage({
           )
         }
         header={
-          <AppHeader
-            workspace
-            actions={
-              <BoardActions>
-                <Participants
-                  editor={session.editor}
-                  presence={session.presence}
-                  follow={session.follow}
-                />
-                {board.info?.is_template && (
-                  <button type="button" data-template="" onClick={() => setCopying(true)}>
-                    Создать доску по шаблону
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-pressed={discussion.open}
-                  title="Вопросы и замечания к схеме"
-                  onClick={discussion.toggle}
-                >
-                  <ToolIcon name="comment" />
-                  <span>Обсуждения</span>
-                  {discussion.openCount > 0 && (
-                    <span className={styles.counter}>{discussion.openCount}</span>
+          <>
+            <AppHeader
+              workspace
+              actions={
+                <BoardActions>
+                  <Participants
+                    editor={session.editor}
+                    presence={session.presence}
+                    follow={session.follow}
+                  />
+                  {board.info?.is_template && (
+                    <button type="button" data-template="" onClick={() => setCopying(true)}>
+                      Создать доску по шаблону
+                    </button>
                   )}
-                </button>
-                {editable && (
                   <button
                     type="button"
-                    aria-pressed={historyOpen}
-                    title="Версии доски: посмотреть и восстановить"
-                    onClick={historyOpen ? closeHistory : openHistory}
+                    aria-pressed={discussion.open}
+                    title="Вопросы и замечания к схеме"
+                    onClick={discussion.toggle}
                   >
-                    <ToolIcon name="history" />
-                    <span>История</span>
+                    <ToolIcon name="comment" />
+                    <span>Обсуждения</span>
+                    {discussion.openCount > 0 && (
+                      <span className={styles.counter}>{discussion.openCount}</span>
+                    )}
                   </button>
-                )}
-                <button
-                  type="button"
-                  title="Сохранить страницу или выделенное картинкой PNG"
-                  onClick={() => setExporting(true)}
-                >
-                  <ToolIcon name="export" />
-                  <span>Экспорт</span>
-                </button>
-                {manages && (
+                  {editable && (
+                    <button
+                      type="button"
+                      aria-pressed={historyOpen}
+                      title="Версии доски: посмотреть и восстановить"
+                      onClick={historyOpen ? closeHistory : openHistory}
+                    >
+                      <ToolIcon name="history" />
+                      <span>История</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    data-primary=""
-                    disabled={status !== 'connected'}
-                    title={status === 'connected' ? undefined : 'Доступ меняется только при связи'}
-                    onClick={() => setSharing(true)}
+                    title="Сохранить страницу или выделенное картинкой PNG"
+                    onClick={() => setExporting(true)}
                   >
-                    <ToolIcon name="share" />
-                    <span>Поделиться</span>
+                    <ToolIcon name="export" />
+                    <span>Экспорт</span>
                   </button>
-                )}
-              </BoardActions>
-            }
-          >
-            {board.info && (
-              <BoardIconPicker board={board.info} editable={editable} onChanged={board.update} />
-            )}
-            <BoardName
-              boardId={boardId}
-              saved={board.info?.name ?? ''}
-              editable={editable}
-              onRenamed={board.update}
-            />
-            {board.info?.is_template && (
-              <span className={styles.badge} title="Шаблон видят все сотрудники">
-                Шаблон
+                  {manages && (
+                    <button
+                      type="button"
+                      data-primary=""
+                      disabled={status !== 'connected'}
+                      title={
+                        status === 'connected' ? undefined : 'Доступ меняется только при связи'
+                      }
+                      onClick={() => setSharing(true)}
+                    >
+                      <ToolIcon name="share" />
+                      <span>Поделиться</span>
+                    </button>
+                  )}
+                </BoardActions>
+              }
+            >
+              {board.info && (
+                <BoardIconPicker board={board.info} editable={editable} onChanged={board.update} />
+              )}
+              <BoardName
+                boardId={boardId}
+                saved={board.info?.name ?? ''}
+                editable={editable}
+                onRenamed={board.update}
+              />
+              {board.info?.is_template && (
+                <span className={styles.badge} title="Шаблон видят все сотрудники">
+                  Шаблон
+                </span>
+              )}
+              <span className={styles.status} data-status={status} title={STATUS_TEXT[status]}>
+                {STATUS_TEXT[status]}
               </span>
+            </AppHeader>
+            {status === 'disconnected' && (
+              <div className={styles.offline} role="alert">
+                <div>
+                  <strong>Нет связи с сервером.</strong>{' '}
+                  {editable
+                    ? 'Правки могут быть видны только вам.'
+                    : 'Доска может быть устаревшей.'}{' '}
+                  Восстанавливаем связь…
+                </div>
+                <button type="button" onClick={() => session.reconnect()}>
+                  Повторить
+                </button>
+              </div>
             )}
-            <span className={styles.status} data-status={status} title={STATUS_TEXT[status]}>
-              {STATUS_TEXT[status]}
-            </span>
-          </AppHeader>
+          </>
         }
       />
       {exporting && (

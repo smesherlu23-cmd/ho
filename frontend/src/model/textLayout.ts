@@ -43,10 +43,11 @@ export function labelLayout(
   text: string,
   anchor: Point,
   measure: Measure,
+  lineHeight = LABEL_LINE_HEIGHT,
 ): { lines: string[]; box: Bounds } {
   const lines = wrapText(measure, text, LABEL_MAX_WIDTH);
   const w = Math.max(...lines.map(measure)) + LABEL_PADDING * 2;
-  const h = lines.length * LABEL_LINE_HEIGHT + LABEL_PADDING * 2;
+  const h = lines.length * lineHeight + LABEL_PADDING * 2;
   return { lines, box: { x: anchor.x - w / 2, y: anchor.y - h / 2, w, h } };
 }
 

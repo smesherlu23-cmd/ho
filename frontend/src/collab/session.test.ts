@@ -31,6 +31,7 @@ vi.mock('y-indexeddb', () => import('../testing/fakeSocket').then((m) => m.index
 describe('BoardSession', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    stubServer(() => Response.json([]));
     FakeSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeSocket);
   });
@@ -46,8 +47,64 @@ describe('BoardSession', () => {
     expect(session.status).toBe('connecting');
 
     FakeSocket.last().open();
+    FakeSocket.last().sync();
     expect(session.status).toBe('connected');
     stop();
+  });
+
+  it('replaces a stalled Safari handshake and waits for server sync', () => {
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
+    const stop = session.start();
+    const stalled = FakeSocket.last();
+    vi.advanceTimersByTime(20_001);
+    expect(FakeSocket.last()).not.toBe(stalled);
+    FakeSocket.last().open();
+    expect(session.status).toBe('disconnected');
+    stalled.sync();
+    expect(session.status).toBe('disconnected');
+    FakeSocket.last().sync();
+    expect(session.status).toBe('connected');
+    stop();
+  });
+
+  it('keeps fresh sockets on tab switches and replaces a stale one after sleep', () => {
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
+    const stop = session.start();
+    FakeSocket.last().open();
+    FakeSocket.last().sync();
+    const resume = () => document.dispatchEvent(new Event('visibilitychange'));
+    resume();
+    expect(FakeSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(16_000);
+    resume();
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(session.status).toBe('disconnected');
+    FakeSocket.last().open();
+    FakeSocket.last().sync();
+    expect(session.status).toBe('connected');
+    stop();
+    resume();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it('recovers after offline, manual retry and bfcache without reviving closed sessions', () => {
+    const session = new BoardSession('board-1', 'user-1', 'Анна');
+    const stop = session.start();
+    FakeSocket.last().open();
+    expect(session.status).toBe('connecting');
+    FakeSocket.last().sync();
+    window.dispatchEvent(new Event('offline'));
+    expect(session.status).toBe('disconnected');
+    window.dispatchEvent(new Event('online'));
+    session.reconnect();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(FakeSocket.instances).toHaveLength(4);
+    FakeSocket.last().closeByServer(4403);
+    window.dispatchEvent(new Event('online'));
+    stop();
+    session.reconnect();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(4);
   });
 
   it('stays "disconnected" while it keeps reconnecting', () => {
@@ -62,6 +119,7 @@ describe('BoardSession', () => {
     expect(session.status).toBe('disconnected');
 
     FakeSocket.last().open();
+    FakeSocket.last().sync();
     expect(session.status).toBe('connected');
     stop();
   });
@@ -113,6 +171,7 @@ describe('BoardSession', () => {
 
     vi.advanceTimersByTime(1000);
     FakeSocket.last().open();
+    FakeSocket.last().sync();
     expect(session.status).toBe('connected');
     FakeSocket.last().closeByServer(1006);
     expect(session.status).toBe('disconnected');
@@ -207,6 +266,7 @@ describe('BoardSession', () => {
     session.start()();
     const stop = session.start();
     FakeSocket.last().open();
+    FakeSocket.last().sync();
     expect(session.status).toBe('connected');
     expect(FakeSocket.instances).toHaveLength(2);
     stop();

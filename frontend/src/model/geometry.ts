@@ -1,5 +1,6 @@
 import { type Hull, shapeSpec } from './shapes';
-import { LABEL_FONT_SIZE, estimateMeasure, labelLayout } from './textLayout';
+import { textStyleOf } from './style';
+import { estimateMeasure, labelLayout } from './textLayout';
 import type { ArrowElement, ArrowEnd, BoardElement, Bounds, Point, ShapeElement } from './types';
 import { isArrow } from './types';
 
@@ -294,10 +295,20 @@ function elbowPath(
   ) {
     if (endShape) end[axis] = start[axis];
     else start[axis] = end[axis];
-    return { start, bends: [], end };
   }
+  // При совпадающих высотах (или абсциссах) сдвиг среднего колена
+  // не изменил бы линию. Ромб вытягивает обход поперёк соединения.
+  if (arrow.detour) {
+    const along = horizontal ? 'x' : 'y';
+    const step = (end[along] - start[along]) / 4;
+    const level = (start[axis] + end[axis]) / 2 + arrow.detour * distance(start, end);
+    const a = { ...start, [along]: start[along] + step };
+    const b = { ...end, [along]: end[along] - step };
+    return { start, bends: [a, { ...a, [axis]: level }, { ...b, [axis]: level }, b], end };
+  }
+  if (start[axis] === end[axis]) return { start, bends: [], end };
   if (horizontal) {
-    const x = (start.x + end.x) / 2;
+    const x = start.x + (end.x - start.x) * (arrow.elbowPosition ?? 0.5);
     return {
       start,
       bends: [
@@ -307,7 +318,7 @@ function elbowPath(
       end,
     };
   }
-  const y = (start.y + end.y) / 2;
+  const y = start.y + (end.y - start.y) * (arrow.elbowPosition ?? 0.5);
   return {
     start,
     bends: [
@@ -337,11 +348,74 @@ export function arrowPath(arrow: ArrowElement, lookup: ElementLookup): ArrowPath
     if (fixed) return fixed;
     return shape ? boundaryPoint(shape, aim) : { x: end.x, y: end.y };
   };
-  return {
-    start: resolve(arrow.start, startShape, startFixed, endAim),
-    bends: [],
-    end: resolve(arrow.end, endShape, endFixed, startAim),
-  };
+  const start = resolve(arrow.start, startShape, startFixed, endAim);
+  const end = resolve(arrow.end, endShape, endFixed, startAim);
+  if (arrow.route !== 'curve') return { start, end, bends: [] };
+  // Квадратичная кривая Безье. Один и тот же контур используется для
+  // попадания мышью, мини-карты, подписи, экспорта и рисования на холсте.
+  const dx = end.x - start.x,
+    dy = end.y - start.y;
+  const k = arrow.curvature ?? -0.2;
+  const count =
+    2 * Math.min(96, Math.max(12, Math.ceil(Math.sqrt(Math.abs(k) * distance(start, end)))));
+  const bends: Point[] = [];
+  for (let i = 1; i < count; i++) {
+    const t = i / count;
+    const offset = 4 * t * (1 - t) * k;
+    bends.push({ x: start.x + dx * t - dy * offset, y: start.y + dy * t + dx * offset });
+  }
+  return { start, bends, end };
+}
+
+/** Ромб на изгибе двигается независимо от концов и привязок стрелки. */
+export function bendHandle(arrow: ArrowElement, path: ArrowPath, zoom: number) {
+  if (arrow.route === 'straight') return;
+  const mid = Math.floor(path.bends.length / 2);
+  const a = path.bends[mid - 1] ?? path.start;
+  const b = path.bends[mid] ?? path.end;
+  const point = arrow.route === 'curve' ? b : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  // Если подпись перекрыла сгиб, вынесем ромб выше текста. Для расчёта
+  // перемещения используем исходную точку, чтобы линия не прыгала при захвате.
+  const label = arrowLabelBounds(arrow, path);
+  const gap = 10 / zoom;
+  const grip =
+    label &&
+    point.x >= label.x - gap &&
+    point.x <= label.x + label.w + gap &&
+    point.y >= label.y - gap &&
+    point.y <= label.y + label.h + gap
+      ? { x: point.x, y: label.y - gap }
+      : point;
+  return { point, grip };
+}
+
+export function bendAt(
+  arrow: ArrowElement,
+  path: ArrowPath,
+  point: Point,
+): Partial<ArrowElement> | undefined {
+  const { start, end, bends } = path;
+  const dx = end.x - start.x,
+    dy = end.y - start.y;
+  if (arrow.route === 'curve') {
+    const length2 = dx * dx + dy * dy;
+    if (length2 < 1) return;
+    const k = ((point.y - start.y) * dx - (point.x - start.x) * dy) / length2;
+    return { curvature: Math.max(-2, Math.min(2, k)) };
+  }
+  if (arrow.route === 'elbow' && bends.length !== 2) {
+    const length = distance(start, end);
+    if (length < 1) return;
+    const axis = Math.abs(dx) >= Math.abs(dy) ? 'y' : 'x';
+    const offset = (point[axis] - (start[axis] + end[axis]) / 2) / length;
+    return { detour: Math.max(-2, Math.min(2, offset)) };
+  }
+  if (arrow.route === 'elbow' && bends[0] && bends[1]) {
+    const axis = bends[0].x === bends[1].x ? 'x' : 'y';
+    const span = end[axis] - start[axis];
+    if (Math.abs(span) < 1) return;
+    return { elbowPosition: Math.max(0.05, Math.min(0.95, (point[axis] - start[axis]) / span)) };
+  }
 }
 
 /**
@@ -368,7 +442,13 @@ export function labelAnchor(path: ArrowPath): Point {
  */
 export function arrowLabelBounds(arrow: ArrowElement, path: ArrowPath): Bounds | null {
   if (!arrow.text) return null;
-  return labelLayout(arrow.text, labelAnchor(path), estimateMeasure(LABEL_FONT_SIZE)).box;
+  const style = textStyleOf(arrow);
+  return labelLayout(
+    arrow.text,
+    labelAnchor(path),
+    estimateMeasure(style.fontSize),
+    style.lineHeight,
+  ).box;
 }
 
 /** Реальные координаты концов стрелки. */

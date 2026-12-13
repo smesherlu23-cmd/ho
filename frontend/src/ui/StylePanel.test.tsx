@@ -74,6 +74,15 @@ describe('StylePanel', () => {
 
     fireEvent.change(screen.getByLabelText('Размер шрифта'), { target: { value: '32' } });
     expect(onChange).toHaveBeenLastCalledWith({ fontSize: 32 });
+    const input = screen.getByLabelText('Свой размер шрифта');
+    fireEvent.change(input, { target: { value: '27.5' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenLastCalledWith({ fontSize: 27.5 });
+    fireEvent.change(input, { target: { value: '999' } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalledWith({ fontSize: 999 });
+    fireEvent.change(screen.getByLabelText('Шрифт'), { target: { value: 'times' } });
+    expect(onChange).toHaveBeenLastCalledWith({ fontFamily: 'times' });
     fireEvent.change(screen.getByLabelText('Шрифт'), { target: { value: 'mono' } });
     expect(onChange).toHaveBeenLastCalledWith({ fontFamily: 'mono' });
     fireEvent.click(screen.getByRole('button', { name: 'Жирный' }));

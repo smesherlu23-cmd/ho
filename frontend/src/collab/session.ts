@@ -50,6 +50,12 @@ export class BoardSession {
   readonly comments: CommentStore;
   readonly versions: VersionStore;
   private currentStatus: ConnectionStatus = 'connecting';
+  private retryConnection?: () => void;
+
+  reconnect(): void {
+    this.retryConnection?.();
+  }
+
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -87,7 +93,6 @@ export class BoardSession {
   start(): () => void {
     this.setStatus('connecting');
     const cacheKey = storageKeys.boardDocument(this.userId, this.boardId);
-    const local = new IndexeddbPersistence(cacheKey, this.doc);
     const awareness = new Awareness(this.doc);
     const detachPresence = this.presence.attach(awareness);
     const stopEditorSync = syncPresence(this.editor, this.presence, this.follow);
@@ -96,10 +101,16 @@ export class BoardSession {
     const provider = new WebsocketProvider(syncUrl(), this.boardId, this.doc, {
       awareness,
       connect: false,
+      // Сервер не возвращает отправителю его же presence. Периодическая сверка
+      // даёт ответ даже на пустой доске и позволяет обнаружить зависший сокет.
+      resyncInterval: 12_000,
+      maxBackoffTime: 8_000,
       params: { user_id: this.userId },
     });
     // По умолчанию y-websocket связывает вкладки только по доске, независимо от аккаунта.
     provider.bcChannel = cacheKey;
+    // Сетевой обработчик изменений должен выполниться даже при сбое локальной базы.
+    const local = new IndexeddbPersistence(cacheKey, this.doc);
     let clearing = false;
     const dropAccess = this.subscribe(() => {
       if (!isFinal(this.currentStatus)) return;
@@ -111,22 +122,41 @@ export class BoardSession {
         .then(() => clearDocument(cacheKey))
         .catch(() => undefined);
     });
-    // Переподключение после смены прав — не обрыв связи, «нет связи» тут не показывается.
-    let recheckingAccess = false;
+    let stopped = false;
+    let offlineRetry: ReturnType<typeof setTimeout> | undefined;
+    let handshake: ReturnType<typeof setTimeout> | undefined;
+    let slow: ReturnType<typeof setTimeout> | undefined;
+    const clearHandshake = () => {
+      clearTimeout(handshake);
+      clearTimeout(slow);
+    };
+    const active = () => !stopped && !isFinal(this.currentStatus);
+    const retry = () => {
+      if (!active()) return;
+      clearTimeout(offlineRetry);
+      // Новый сокет, тот же Y.Doc с локальными правками. Старые обработчики
+      // и таймеры переподключения контролирует сам y-websocket.
+      provider.disconnect();
+      provider.connect();
+    };
+    this.retryConnection = retry;
     provider.on('connection-close', (event) => {
-      recheckingAccess = event?.code === ACCESS_CHANGED;
+      clearHandshake();
+      if (!active()) return;
+      // Даже у сокета, который не успел открыться, бывает close без status.
+      this.setStatus(event?.code === ACCESS_CHANGED ? 'connecting' : 'disconnected');
     });
     provider.on('status', ({ status }) => {
-      if (isFinal(this.currentStatus)) return;
-      if (status === 'disconnected' && recheckingAccess) {
-        this.setStatus('connecting');
-        return;
-      }
-      // Пока клиент переподключается после обрыва, для пользователя это всё ещё «нет связи».
-      if (status === 'connecting' && this.currentStatus === 'disconnected') return;
-      this.setStatus(status);
+      if (!active() || status !== 'connecting') return;
+      clearHandshake();
+      // Встроенный таймер провайдера следит только за уже открытым соединением.
+      slow = setTimeout(() => {
+        if (active()) this.setStatus('disconnected');
+      }, 6000);
+      handshake = setTimeout(retry, 20_000);
     });
     provider.on('closed', ({ code }) => {
+      stopped = true;
       if (code === SIGNED_OUT) {
         reportSignedOut();
         return;
@@ -144,7 +174,9 @@ export class BoardSession {
     // После каждого подключения обсуждения и версии перечитываются: без связи их изменения
     // не доходили.
     provider.on('sync', (synced: boolean) => {
-      if (!synced) return;
+      if (!synced || !active()) return;
+      clearHandshake();
+      this.setStatus('connected');
       reveal();
       this.comments.refresh();
       this.versions.changed();
@@ -155,9 +187,39 @@ export class BoardSession {
     provider.messageHandlers[VERSIONS_CHANGED] = () => {
       this.versions.changed();
     };
-    provider.connect();
+    const offline = () => {
+      if (!active()) return;
+      // WebKit может оставить сокет открытым после offline. Закрываем явно,
+      // правки остаются в том же документе до нового двустороннего обмена.
+      provider.disconnect();
+      this.setStatus('disconnected');
+      clearTimeout(offlineRetry);
+      // Событие online после сна вкладки иногда теряется.
+      offlineRetry = setTimeout(retry, 15_000);
+    };
+    const resume = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!provider.synced || Date.now() - provider.wsLastMessageReceived > 15_000) retry();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) retry();
+    };
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', retry);
+    window.addEventListener('pageshow', restore);
+    document.addEventListener('visibilitychange', resume);
+    if (navigator.onLine) provider.connect();
+    else offline();
 
     return () => {
+      clearTimeout(offlineRetry);
+      stopped = true;
+      this.retryConnection = undefined;
+      clearHandshake();
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', retry);
+      window.removeEventListener('pageshow', restore);
+      document.removeEventListener('visibilitychange', resume);
       this.follow.stop();
       stopEditorSync();
       detachPresence();

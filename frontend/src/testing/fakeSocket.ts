@@ -29,6 +29,11 @@ export class FakeSocket {
     this.onopen?.();
   }
 
+  sync(): void {
+    // Yjs sync step 2, пустой документ.
+    this.receive(new Uint8Array([0, 1, 2, 0, 0]));
+  }
+
   closeByServer(code: number): void {
     this.onclose?.({ code, reason: '' });
   }

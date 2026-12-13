@@ -240,6 +240,7 @@ export function BoardView({
                     ? {
                         start: state.startBinding,
                         end: state.endBinding,
+                        resetBend: () => editor.resetBend(),
                         toggle: (side) => editor.toggleBinding(side),
                         auto: state.autoBind,
                         setAuto: (enabled) => editor.setAutoBind(enabled),

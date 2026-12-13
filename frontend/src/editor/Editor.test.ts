@@ -39,6 +39,85 @@ function rectangle(id: string, x: number, y: number): ShapeElement {
 }
 
 describe('Editor', () => {
+  it('keeps large standalone text inside its bounds and undoes the resize with the style', () => {
+    const editor = new Editor();
+    editor.setTool('text');
+    editor.pointerDown({ x: 250, y: 200 });
+    editor.pointerUp();
+    editor.setEditingText('Заголовок');
+    editor.stopEditing();
+    const before = defined(shapes(editor.doc)[0]);
+    editor.setStyle({ fontSize: 96, fontFamily: 'times' });
+    const after = defined(shapes(editor.doc)[0]);
+    expect(after.w).toBeGreaterThan(before.w);
+    expect(after.h).toBeGreaterThanOrEqual(120);
+    editor.undo();
+    expect(shapes(editor.doc)[0]).toEqual(before);
+  });
+
+  it('pulls a straightened elbow around an obstacle and restores it', () => {
+    const editor = new Editor();
+    editor.setArrowStyle({ route: 'elbow' });
+    editor.setTool('line');
+    drag(editor, [0, 100], [300, 100]);
+    drag(editor, [150, 100], [150, 10]);
+    expect(arrows(editor.doc)[0]?.detour).toBeCloseTo(-0.3);
+    editor.resetBend();
+    expect(arrows(editor.doc)[0]?.detour).toBe(0);
+  });
+
+  it('moves a bend without detaching either endpoint, with undo and reset', () => {
+    const editor = new Editor();
+    editor.doc.add(rectangle('first', 0, 0));
+    editor.doc.add(rectangle('last', 400, 200));
+    editor.setArrowStyle({ route: 'elbow' });
+    editor.setTool('arrow');
+    drag(editor, [50, 50], [450, 250]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    drag(editor, [250, 150], [325, 150]);
+    expect(editor.doc.get(arrow.id)).toMatchObject({
+      start: arrow.start,
+      end: arrow.end,
+      elbowPosition: 0.75,
+    });
+    editor.undo();
+    expect(editor.doc.get(arrow.id)).not.toHaveProperty('elbowPosition');
+    editor.redo();
+    editor.resetBend();
+    expect(editor.doc.get(arrow.id)).toMatchObject({ elbowPosition: 0.5 });
+  });
+
+  it('drags a curve across the chord and keeps its label formatting in a copy', () => {
+    const editor = new Editor();
+    editor.setArrowStyle({ route: 'curve' });
+    editor.setTool('line');
+    drag(editor, [0, 100], [300, 100]);
+    drag(editor, [150, 40], [150, 190]);
+    const arrow = defined(arrows(editor.doc)[0]);
+    expect(arrow.curvature).toBeCloseTo(0.3);
+    editor.startEditing(arrow.id);
+    editor.setEditingText('Готово');
+    editor.stopEditing();
+    editor.setStyle({ fontSize: 27, fontFamily: 'times' });
+    editor.keyDown({ ctrl: true, key: 'и', code: 'KeyB' });
+    editor.duplicateSelection();
+    expect(arrows(editor.doc)[1]).toMatchObject({
+      curvature: 0.3,
+      route: 'curve',
+      fontSize: 27,
+      fontFamily: 'times',
+      bold: true,
+      text: 'Готово',
+    });
+  });
+
+  it('snaps free lines to 45 degrees only while Shift is held', () => {
+    const editor = new Editor();
+    editor.setTool('line');
+    drag(editor, [0, 0], [100, 8], true);
+    expect(arrows(editor.doc)[0]?.end.y).toBeCloseTo(0);
+  });
+
   it('snaps a dragged group to visible dots at low zoom and preserves Shift-click', () => {
     const editor = new Editor();
     editor.doc.add(rectangle('a', -73, 9));

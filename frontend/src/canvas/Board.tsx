@@ -271,13 +271,14 @@ export function Board({
       if (notForBoard(e)) return;
       if (e.key === 'Alt') {
         flushMoves();
-        editor.updateArrowEnd(e.altKey);
+        editor.updateArrowEnd(e.altKey, e.shiftKey);
         editor.updateMoveSnap(e.shiftKey, e.altKey);
         return;
       }
       if (e.key === 'Shift') {
         flushMoves();
         editor.updateMoveSnap(e.shiftKey, e.altKey);
+        editor.updateArrowEnd(e.altKey, e.shiftKey);
         editor.updateRotation(e.shiftKey);
         return;
       }
@@ -307,6 +308,7 @@ export function Board({
     // Один AbortController снимает все обработчики разом и не даёт забыть какой-то из них.
     const listeners = new AbortController();
     const { signal } = listeners;
+    document.fonts.addEventListener('loadingdone', requestScene, { signal });
     canvas.addEventListener('wheel', onWheel, { passive: false, signal });
     canvas.addEventListener('pointerdown', onPointerDown, { signal });
     canvas.addEventListener('pointermove', onPointerMove, { signal });

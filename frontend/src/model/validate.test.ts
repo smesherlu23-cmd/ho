@@ -39,6 +39,16 @@ describe('parseElement', () => {
       z: 2,
     };
     expect(parseElement(arrow)).toEqual(arrow);
+    const curve = {
+      ...arrow,
+      route: 'curve',
+      curvature: -0.3,
+      fontFamily: 'times',
+      text: 'Подпись',
+      fontSize: 37.5,
+    };
+    expect(parseElement(curve)).toEqual(curve);
+    expect(parseElement({ ...arrow, curvature: Infinity, elbowPosition: 2 })).toEqual(arrow);
     for (const kind of ['rounded', 'triangle', 'sticky']) {
       expect(parseElement({ ...rectangle, kind })).toMatchObject({ kind });
     }

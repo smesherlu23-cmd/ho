@@ -4,7 +4,7 @@
  * чтобы панель показывала ровно то, что видно на доске.
  */
 import { shapeSpec } from './shapes';
-import { FONT_SIZE } from './textLayout';
+import { FONT_SIZE, LABEL_FONT_SIZE } from './textLayout';
 import {
   type ArrowElement,
   type ArrowHead,
@@ -91,8 +91,8 @@ function hasFormattedText(el: ShapeElement): boolean {
 }
 
 /** Оформление текста фигуры с учётом значений по умолчанию. */
-export function textStyleOf(el: ShapeElement): TextStyle {
-  const fontSize = el.fontSize ?? FONT_SIZE;
+export function textStyleOf(el: BoardElement): TextStyle {
+  const fontSize = el.fontSize ?? (isArrow(el) ? LABEL_FONT_SIZE : FONT_SIZE);
   return {
     fontSize,
     lineHeight: lineHeightFor(fontSize),
@@ -136,7 +136,10 @@ export function lineOf(el: BoardElement): LineStyle | null {
 export function styleOf(el: BoardElement): Partial<StyleProps> {
   if (isArrow(el)) {
     const { stroke, route, startHead, endHead } = el;
-    return { stroke, route, startHead, endHead, ...arrowLine(el) };
+    const line = { stroke, route, startHead, endHead, ...arrowLine(el) };
+    if (!el.text) return line;
+    const { fontSize, fontFamily, bold, italic, color, align } = textStyleOf(el);
+    return { ...line, fontSize, fontFamily, bold, italic, textColor: color, align };
   }
   if (el.kind === 'image' || el.kind === 'file') return {};
   const line = shapeLine(el);
@@ -207,8 +210,17 @@ export function headScale(width: number): number {
   return Math.sqrt(Math.max(width, LINE_WIDTH) / LINE_WIDTH);
 }
 
-/** Шрифты с засечками и моноширинные, которые обычно есть в системе: внешних шрифтов нет. */
+/** Системные шрифты и локальные файлы Fontsource с поддержкой кириллицы. */
 const FONT_STACKS: Record<Exclude<FontFamily, 'sans'>, string> = {
+  times: '"Times New Roman", Tinos, "Liberation Serif", serif',
+  arial: 'Arial, "Liberation Sans", sans-serif',
+  inter: '"Inter Variable", Inter, sans-serif',
+  roboto: '"Roboto Variable", Roboto, sans-serif',
+  openSans: '"Open Sans Variable", "Open Sans", sans-serif',
+  georgia: 'Georgia, "Times New Roman", Tinos, serif',
+  verdana: 'Verdana, Geneva, sans-serif',
+  trebuchet: '"Trebuchet MS", Arial, sans-serif',
+  courier: '"Courier New", "Liberation Mono", monospace',
   serif: 'Georgia, "PT Serif", "Times New Roman", serif',
   mono: '"JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace',
 };

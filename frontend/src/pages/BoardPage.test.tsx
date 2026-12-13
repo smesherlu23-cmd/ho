@@ -36,6 +36,7 @@ const asMember = signedIn(MEMBER);
 
 function serveBoard(access: Access) {
   return stubServer((method, path, body) => {
+    if (path === '/boards/b1/threads') return Response.json([]);
     if (path === '/boards/b1/access') return Response.json({ owner: null, members: [], links: [] });
     if (path === '/users') return Response.json([]);
     return Response.json(
@@ -48,6 +49,7 @@ function openBoard() {
   render(withAuth(<BoardPage boardId="b1" />, asMember));
   act(() => {
     FakeSocket.last().open();
+    FakeSocket.last().sync();
   });
 }
 
@@ -69,6 +71,7 @@ describe('BoardPage', () => {
 
     act(() => {
       FakeSocket.last().open();
+      FakeSocket.last().sync();
     });
     expect(screen.getByText('В сети')).toBeTruthy();
     expect(await screen.findByDisplayValue('Схема')).toBeTruthy();
@@ -149,6 +152,7 @@ describe('BoardPage', () => {
 
   it('marks a company template and creates a board from it', async () => {
     const fetch = stubServer((method, path) => {
+      if (path.endsWith('/threads')) return Response.json([]);
       if (path.endsWith('/content')) return new Response(new Uint8Array([0, 0]));
       if (method === 'POST') return Response.json({ ...board('manage'), id: 'b-new' });
       return Response.json(board('view', true));

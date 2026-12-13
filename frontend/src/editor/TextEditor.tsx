@@ -5,8 +5,6 @@ import { shapeSpec } from '../model/shapes';
 import { fontStack, textStyleOf } from '../model/style';
 import {
   FONT_SIZE,
-  LABEL_FONT_SIZE,
-  LABEL_LINE_HEIGHT,
   LABEL_MAX_WIDTH,
   LABEL_PADDING,
   LINE_HEIGHT,
@@ -66,14 +64,14 @@ const base = {
 function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
   if (isArrow(element)) {
     const anchor = labelAnchor(arrowPath(element, (id) => editor.page.get(id)));
-    const lines = wrapText(estimateMeasure(LABEL_FONT_SIZE), text, LABEL_MAX_WIDTH).length;
-    const h = lines * LABEL_LINE_HEIGHT + LABEL_PADDING * 2;
+    const style = textStyleOf(element);
+    const lines = wrapText(estimateMeasure(style.fontSize), text, LABEL_MAX_WIDTH).length;
+    const h = lines * style.lineHeight + LABEL_PADDING * 2;
     return {
       ...base,
       box: { x: anchor.x - LABEL_MAX_WIDTH / 2, y: anchor.y - h / 2, w: LABEL_MAX_WIDTH, h },
-      fontSize: LABEL_FONT_SIZE,
-      lineHeight: LABEL_LINE_HEIGHT,
-      color: element.stroke,
+      ...style,
+      fontWeight: style.bold ? 700 : undefined,
       singleLine: true,
       opaque: true,
     };
@@ -140,7 +138,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   const frame = frameOf(element, editor, value);
   const { box } = frame;
   // Повёрнутое поле: до поворота его ширина — высота полосы, высота — её ширина.
-  const [w, h] = frame.vertical ? [box.h, box.w] : [box.w, box.h];
+  const [w, boxHeight] = frame.vertical ? [box.h, box.w] : [box.w, box.h];
   const position = boxCenter(box);
   const center = worldToScreen(
     editor.camera,
@@ -151,10 +149,16 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).text === 'label';
   const lines = isLabel ? 1 : lineCount(value, frame, w);
 
+  const h =
+    element.kind === 'text'
+      ? Math.max(boxHeight, lines * frame.lineHeight + TEXT_PADDING * 2)
+      : boxHeight;
   const style: CSSProperties = {
     left: center.x - (w * zoom) / 2,
     top: center.y - (h * zoom) / 2,
     width: w * zoom,
+    paddingInline: frame.opaque ? 0 : TEXT_PADDING * zoom,
+    overflowY: h < lines * frame.lineHeight ? 'auto' : 'hidden',
     height: h * zoom,
     fontSize: frame.fontSize * zoom,
     fontWeight: frame.fontWeight,

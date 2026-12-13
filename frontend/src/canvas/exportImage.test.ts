@@ -121,7 +121,16 @@ describe('exportPng', () => {
 
   it('waits for pictures and encodes the canvas as PNG', async () => {
     const file = { id: fileId(1), name: 'схема.png', size: 1, type: 'image/png' };
-    const source = page(shape('p', 0, 0, { kind: 'image', file }));
+    const load = vi.spyOn(document.fonts, 'load');
+    const source = page(
+      shape('p', 0, 0, { kind: 'image', file }),
+      shape('label', 200, 0, {
+        kind: 'text',
+        fontFamily: 'times',
+        text: 'Заголовок',
+        fontSize: 32,
+      }),
+    );
     const plan = planExport(source, 1);
     if (!plan) throw new Error('Nothing to export');
     const images = new ImageCache((id) => `/files/${id}`);
@@ -135,6 +144,10 @@ describe('exportPng', () => {
     const blob = await exportPng(source, plan, theme, 'light', images);
     expect(blob.type).toBe('image/png');
     expect(ready).toHaveBeenCalledWith([fileId(1)]);
+    expect(load).toHaveBeenCalledWith(
+      expect.stringContaining('32px "Times New Roman"'),
+      'Заголовок',
+    );
 
     HTMLCanvasElement.prototype.toBlob = vi.fn((done: BlobCallback) => {
       done(null);

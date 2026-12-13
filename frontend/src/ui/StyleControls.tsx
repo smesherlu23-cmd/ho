@@ -54,6 +54,7 @@ export function Segmented<T extends string | number>({
 const ROUTES: readonly { id: ArrowRoute; label: string }[] = [
   { id: 'straight', label: 'Прямая' },
   { id: 'elbow', label: 'Ломаная' },
+  { id: 'curve', label: 'Кривая' },
 ];
 
 export function RoutePicker({
@@ -63,7 +64,34 @@ export function RoutePicker({
   value: ArrowRoute | null;
   onChange: (route: ArrowRoute) => void;
 }) {
-  return <Segmented label="Линия стрелки" options={ROUTES} value={value} onChange={onChange} />;
+  return (
+    <div role="group" aria-label="Линия стрелки" className={styles.routes}>
+      {ROUTES.map(({ id, label }) => (
+        <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(id)}>
+          <svg
+            width="32"
+            height="15"
+            viewBox="0 0 32 15"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            aria-hidden="true"
+          >
+            <path
+              d={
+                {
+                  straight: 'M2 13 L30 2',
+                  elbow: 'M2 13 H16 V2 H30',
+                  curve: 'M2 13 C4 -4 28 19 30 2',
+                }[id]
+              }
+            />
+          </svg>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export const STROKE_STYLE_NAMES: Record<StrokeStyle, string> = {

@@ -397,13 +397,8 @@
 .header[data-workspace='true'] .status[data-status='connected']::before {
   background: var(--online);
 }
-.header[data-workspace='true'] .status[data-status='disconnected'] {
-  white-space: normal;
-  max-width: 220px;
-  line-height: 1.2;
-}
 @media (max-width: 1400px) {
-  .header[data-workspace='true'] .status:not([data-status='disconnected']) {
+  .header[data-workspace='true'] .status {
     width: 8px;
     overflow: hidden;
     font-size: 0;
@@ -436,12 +431,6 @@
   .main {
     position: relative;
   }
-  .header[data-workspace='true'] .status[data-status='disconnected'] {
-    max-width: 58px;
-    font-size: 11px;
-    overflow: hidden;
-    white-space: nowrap;
-  }
 }
 @container canvas (max-width:355px) {
   .stage .toolbar > [role='group'] {
@@ -456,4 +445,41 @@
     width: 34px;
     height: 40px;
   }
+}
+
+.offline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--danger);
+  color: var(--bg-panel);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.offline button {
+  flex: none;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+
+.offline button:hover {
+  background: var(--bg-panel);
+  color: var(--danger);
+}
+
+.header[data-workspace='true'] .status[data-status='disconnected'] {
+  width: 7px;
+  font-size: 0;
+  overflow: hidden;
+  color: var(--danger);
 }

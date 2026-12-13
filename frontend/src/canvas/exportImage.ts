@@ -1,3 +1,4 @@
+import { cssFont, textStyleOf } from '../model/style';
 import { withContents } from '../model/layers';
 import type { ElementSource } from '../model/document';
 import { contentBounds } from '../model/geometry';
@@ -98,7 +99,16 @@ export async function exportPng(
   images: ImageCache,
 ): Promise<Blob> {
   const files = source.list().flatMap((el) => (!isArrow(el) && el.file ? [el.file.id] : []));
-  await images.ready(files);
+  const fonts = new Map<string, string>();
+  for (const el of source.list()) {
+    if (!el.text || !el.fontFamily) continue;
+    const key = cssFont(textStyleOf(el), theme.fontFamily);
+    fonts.set(key, (fonts.get(key) ?? '') + el.text);
+  }
+  await Promise.all([
+    images.ready(files),
+    ...Array.from(fonts, ([font, text]) => document.fonts.load(font, text).catch(() => undefined)),
+  ]);
   const canvas = document.createElement('canvas');
   canvas.width = plan.width;
   canvas.height = plan.height;

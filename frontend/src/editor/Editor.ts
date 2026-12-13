@@ -1,3 +1,4 @@
+import { TEXT_PADDING, estimateMeasure, wrapText } from '../model/textLayout';
 import { guideTargets, smartSnap, type Guide } from './guides';
 import {
   container,
@@ -26,6 +27,9 @@ import { visibleGridStep } from '../canvas/grid';
 import { cloneElements } from '../model/clone';
 import { BoardDocument, type ElementSource } from '../model/document';
 import {
+  arrowPath,
+  bendAt,
+  bendHandle,
   bindEnd,
   center,
   contains,
@@ -46,6 +50,7 @@ import { bindTargetAt, elementAt, hasText } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
 import {
   textStyleOf,
+  cssFont,
   STYLE_KEYS,
   type StyleKey,
   type StyleProps,
@@ -182,6 +187,7 @@ type Interaction =
       origin: Point;
     }
   | { type: 'create'; id: string; origin: Point }
+  | { type: 'bend'; id: string; offset: Point }
   | { type: 'arrowEnd'; id: string; which: 'start' | 'end'; created: boolean; current?: Point }
   | { type: 'marquee'; origin: Point; current: Point; base: Set<string> }
   /** Метка обсуждения встанет, когда кнопку отпустят. */
@@ -646,7 +652,18 @@ export class Editor {
     if (changes.length > 0) {
       this.doc.stopCapturing();
       this.doc.transact(() => {
-        for (const { el, change } of changes) if (change) this.doc.update(el.id, change);
+        for (const { el, change } of changes) {
+          if (!change) continue;
+          if (
+            el.kind === 'text' &&
+            (change.fontSize ||
+              change.fontFamily ||
+              change.bold !== undefined ||
+              change.italic !== undefined)
+          ) {
+            this.doc.update(el.id, { ...change, ...growTextBox({ ...el, ...change }) });
+          } else this.doc.update(el.id, change);
+        }
       });
       this.doc.stopCapturing();
     }
@@ -728,6 +745,24 @@ export class Editor {
     this.doc.stopCapturing();
     this.doc.update(arrow.id, { [side]: target ? bindEnd(target, point) : point });
     this.doc.stopCapturing();
+  }
+
+  bindingTarget(): ShapeElement | undefined {
+    const it = this.interaction;
+    if (it.type !== 'arrowEnd') return;
+    const id = this.arrow(it.id)?.[it.which].shapeId;
+    return id ? this.shape(id) : undefined;
+  }
+
+  resetBend(): void {
+    const arrow = this.selectedArrow();
+    if (!arrow || arrow.route === 'straight') return;
+    this.mutate(() =>
+      this.doc.update(
+        arrow.id,
+        arrow.route === 'curve' ? { curvature: -0.2 } : { elbowPosition: 0.5, detour: 0 },
+      ),
+    );
   }
 
   detachArrow(): void {
@@ -1052,6 +1087,18 @@ export class Editor {
       this.interaction = { type: 'arrowEnd', ...arrowEnd, created: false };
       return;
     }
+    const arrow = this.selectedArrow();
+    if (arrow && !shift) {
+      const handle = bendHandle(arrow, arrowPath(arrow, this.lookup), this.camera.zoom);
+      if (handle && distance(handle.grip, world) <= this.px(HANDLE_SIZE_PX)) {
+        this.interaction = {
+          type: 'bend',
+          id: arrow.id,
+          offset: { x: handle.point.x - world.x, y: handle.point.y - world.y },
+        };
+        return;
+      }
+    }
     const single = this.selectionBox();
     const activeId = this.singleSelected()?.id ?? '';
     const rotation = this.rotationHandle();
@@ -1172,9 +1219,19 @@ export class Editor {
         this.doc.update(it.id, b);
         return;
       }
+      case 'bend': {
+        const arrow = this.arrow(it.id);
+        if (!arrow || this.readOnly || !this.eligible(it.id)) return;
+        const patch = bendAt(arrow, arrowPath(arrow, this.lookup), {
+          x: world.x + it.offset.x,
+          y: world.y + it.offset.y,
+        });
+        if (patch) this.doc.update(arrow.id, patch);
+        return;
+      }
       case 'arrowEnd':
         it.current = world;
-        this.updateArrowEnd(input.alt ?? false);
+        this.updateArrowEnd(input.alt ?? false, input.shift ?? false);
         return;
       case 'draw':
         this.stroke?.push(world);
@@ -1195,14 +1252,22 @@ export class Editor {
     }
   }
 
-  updateArrowEnd(alt: boolean): void {
+  updateArrowEnd(alt: boolean, shift = false): void {
     const it = this.interaction;
     if (it.type !== 'arrowEnd' || !it.current || this.readOnly) return;
     const arrow = this.arrow(it.id);
     if (!arrow || !this.eligible(it.id)) return;
     const other = arrow[it.which === 'start' ? 'end' : 'start'];
     const target = this.autoBind && !alt ? this.bindTargetAt(it.current, other.shapeId) : undefined;
-    this.doc.update(it.id, { [it.which]: target ? bindEnd(target, it.current) : it.current });
+    let point = it.current;
+    if (shift && !target && !other.shapeId) {
+      const angle =
+        (Math.round((Math.atan2(point.y - other.y, point.x - other.x) * 4) / Math.PI) * Math.PI) /
+        4;
+      const length = distance(other, point);
+      point = { x: other.x + Math.cos(angle) * length, y: other.y + Math.sin(angle) * length };
+    }
+    this.doc.update(it.id, { [it.which]: target ? bindEnd(target, point) : point });
   }
 
   updateRotation(shift: boolean): void {
@@ -1565,7 +1630,8 @@ export class Editor {
           const c = toWorld(el, { x: el.x + w / 2, y: el.y + h / 2 });
           this.doc.update(id, { text, w, h, x: c.x - w / 2, y: c.y - h / 2 }, this.tableDraft);
         }
-      } else this.doc.update(id, { text });
+      } else if (el.kind === 'text') this.doc.update(id, { text, ...growTextBox({ ...el, text }) });
+      else this.doc.update(id, { text });
     }
     this.doc.stopCapturing();
   }
@@ -1739,4 +1805,27 @@ export class Editor {
     this.startEditing(el.id);
     return true;
   }
+}
+
+/** У отдельного текста расширяем рамку под длинное слово и добавленные строки.
+ * Рамка не уменьшается, чтобы сохранить размер, заданный вручную. */
+function growTextBox(el: ShapeElement): Partial<Bounds> {
+  const style = textStyleOf(el);
+  const ctx =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
+  if (ctx)
+    ctx.font = cssFont(
+      style,
+      getComputedStyle(document.documentElement).getPropertyValue('--font') || 'sans-serif',
+    );
+  const measure = ctx
+    ? (text: string) => ctx.measureText(text).width
+    : estimateMeasure(style.fontSize);
+  const pad = 2 * TEXT_PADDING;
+  let w = el.w;
+  for (const word of el.text.split(/\s+/)) w = Math.max(w, Math.ceil(measure(word)) + pad);
+  const lines = wrapText(measure, el.text, w - pad);
+  const h = Math.max(el.h, lines.length * style.lineHeight + pad);
+  if (w === el.w && h === el.h) return {};
+  return { x: el.x + (el.w - w) / 2, y: el.y + (el.h - h) / 2, w, h };
 }

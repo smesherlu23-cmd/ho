@@ -43,12 +43,14 @@ test('a shape drawn offline reaches the others after reconnecting', async ({ bro
   const blank = await ink(alice, RIGHT);
 
   await bob.context().setOffline(true);
+  await expect(bob.getByRole('alert').filter({ hasText: 'Нет связи с сервером' })).toBeVisible();
   await drawRectangle(bob, RIGHT);
   // Без сети фигура есть у Бориса, но не на сервере и не у Алисы.
   await expect.poll(() => ink(bob, RIGHT)).toBeGreaterThan(blank);
   expect(await serverElements(alice, board)).toBe(0);
 
   await bob.context().setOffline(false);
+  await expect(bob.getByRole('alert').filter({ hasText: 'Нет связи с сервером' })).toBeHidden();
   await expect.poll(() => serverElements(alice, board), { timeout: 30_000 }).toBe(1);
   await expect.poll(() => ink(alice, RIGHT)).toBeGreaterThan(blank);
 });
@@ -116,4 +118,31 @@ test('signing out closes the other tab and removes this account’s board cache'
   await expect(alice.getByRole('button', { name: 'Войти' })).toBeVisible();
   await expect(otherTab.getByRole('button', { name: 'Войти' })).toBeVisible();
   await expect.poll(localDatabases).not.toContain(key);
+});
+
+test('reload recovers from a socket that opens without syncing and delivers both editors’ changes', async ({
+  browser,
+}) => {
+  const alice = await openAs(browser, 'alice');
+  const bob = await openAs(browser, 'bob');
+  const board = await newBoard(alice, 'Восстановление связи');
+  await share(alice, board, 'bob', 'editor');
+  await openBoard(alice, board);
+  await openBoard(bob, board);
+  let stall = true;
+  await bob.routeWebSocket('**/ws/boards/**', (socket) => {
+    if (!stall) socket.connectToServer();
+    stall = false;
+  });
+  await bob.reload();
+  const warning = bob.getByRole('alert').filter({ hasText: 'Нет связи с сервером' });
+  await expect(warning).toBeVisible({ timeout: 15000 });
+  await drawRectangle(bob, RIGHT);
+  await drawRectangle(alice, LEFT);
+  await expect.poll(() => serverElements(alice, board)).toBe(1);
+  await warning.getByRole('button', { name: 'Повторить' }).click();
+  await expect(warning).toBeHidden();
+  await expect.poll(() => serverElements(alice, board)).toBe(2);
+  await expect.poll(() => ink(alice, RIGHT)).toBeGreaterThan(0);
+  await expect.poll(() => ink(bob, LEFT)).toBeGreaterThan(0);
 });

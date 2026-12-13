@@ -104,6 +104,21 @@ describe('elbow arrows', () => {
     z: 2,
   };
 
+  it('uses the same curve for hit testing, bounds and label placement', () => {
+    const curve: ArrowElement = {
+      ...arrow,
+      route: 'curve',
+      start: { x: 0, y: 100 },
+      end: { x: 300, y: 100 },
+    };
+    expect(hitTest(curve, { x: 150, y: 40 }, none, 3)).toBe(true);
+    expect(hitTest(curve, { x: 150, y: 100 }, none, 3)).toBe(false);
+    expect(elementBounds(curve, none)).toEqual({ x: 0, y: 40, w: 300, h: 60 });
+    const label = labelAnchor(arrowPath(curve, none));
+    expect(label.y).toBeCloseTo(40);
+    expect(label.x).toBeCloseTo(150);
+  });
+
   it('leaves and enters shapes through the sides facing each other', () => {
     expect(arrowPath(arrow, lookup)).toEqual({
       start: { x: 100, y: 50 },

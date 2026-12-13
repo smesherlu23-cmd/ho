@@ -23,8 +23,7 @@ import {
   textStyleOf,
 } from '../model/style';
 import {
-  LABEL_FONT_SIZE,
-  LABEL_LINE_HEIGHT,
+  LABEL_PADDING,
   SECTION_PADDING,
   SMALL_FONT_SIZE,
   SMALL_LINE_HEIGHT,
@@ -417,29 +416,37 @@ function drawArrow(
   const colors = { fill: color, background: theme.background };
   drawHead(ctx, el.endHead, end.tip, end.angle, colors, scale);
   drawHead(ctx, el.startHead, start.tip, start.angle, colors, scale);
-  if (el.text && !editing) drawLabel(ctx, el.text, labelAnchor(path), color, theme);
+  if (el.text && !editing) drawLabel(ctx, el, labelAnchor(path), theme);
 }
 
 /** Подпись стрелки на подложке цвета фона: линия под текстом прерывается. */
 function drawLabel(
   ctx: CanvasRenderingContext2D,
-  text: string,
+  el: ArrowElement,
   anchor: Point,
-  color: string,
   theme: Theme,
 ): void {
-  ctx.font = `${LABEL_FONT_SIZE}px ${theme.fontFamily}`;
-  const { lines, box } = labelLayout(text, anchor, (t) => ctx.measureText(t).width);
+  const style = textStyleOf(el);
+  ctx.font = cssFont(style, theme.fontFamily);
+  const { lines, box } = labelLayout(
+    el.text,
+    anchor,
+    (t) => ctx.measureText(t).width,
+    style.lineHeight,
+  );
   ctx.fillStyle = theme.background;
   ctx.beginPath();
   ctx.roundRect(box.x, box.y, box.w, box.h, LABEL_RADIUS);
   ctx.fill();
-  ctx.fillStyle = color;
-  ctx.textAlign = 'center';
+  ctx.fillStyle = paint(style.color, theme);
+  ctx.textAlign = style.align;
   ctx.textBaseline = 'middle';
-  const top = anchor.y - ((lines.length - 1) * LABEL_LINE_HEIGHT) / 2;
+  const x = { left: box.x + LABEL_PADDING, center: anchor.x, right: box.x + box.w - LABEL_PADDING }[
+    style.align
+  ];
+  const top = anchor.y - ((lines.length - 1) * style.lineHeight) / 2;
   lines.forEach((line, i) => {
-    ctx.fillText(line, anchor.x, top + i * LABEL_LINE_HEIGHT);
+    ctx.fillText(line, x, top + i * style.lineHeight);
   });
 }
 

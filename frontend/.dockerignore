@@ -7,3 +7,4 @@
 !vite.config.ts
 !nginx.conf.template
 !src/
+!public/

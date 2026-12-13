@@ -1,3 +1,4 @@
+import { fontStack } from '../model/style';
 import { Inspector } from './Inspector';
 import { GeometryControls } from './GeometryControls';
 import type { ComponentProps } from 'react';
@@ -7,6 +8,8 @@ import type { StyleProps } from '../model/style';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
+  MIN_FONT_SIZE,
+  MAX_FONT_SIZE,
   type FontFamily,
   TEXT_ALIGNS,
   type TextAlign,
@@ -28,6 +31,16 @@ import { useSavedColors } from './useSavedColors';
 
 const FONT_NAMES: Record<FontFamily, string> = {
   sans: 'Без засечек',
+  times: 'Times New Roman',
+  arial: 'Arial',
+  inter: 'Inter',
+  roboto: 'Roboto',
+  openSans: 'Open Sans',
+  georgia: 'Georgia',
+  verdana: 'Verdana',
+  trebuchet: 'Trebuchet MS',
+  courier: 'Courier New',
+
   serif: 'С засечками',
   mono: 'Моноширинный',
 };
@@ -85,6 +98,7 @@ export function StylePanel({
   binding?: {
     start: BindingState;
     end: BindingState;
+    resetBend: () => void;
     toggle: (side: 'start' | 'end') => void;
     auto: boolean;
     setAuto: (enabled: boolean) => void;
@@ -264,6 +278,16 @@ export function StylePanel({
       {style.route !== undefined && (
         <StyleSection title="Стрелка">
           <RoutePicker value={style.route} onChange={(route) => onChange({ route })} />
+          {binding && (style.route === 'elbow' || style.route === 'curve') && (
+            <div className={styles.bend}>
+              <span>
+                {style.route === 'curve' ? 'Потяните ромб на дуге' : 'Потяните ромб на сгибе'}
+              </span>
+              <button type="button" className={styles.detach} onClick={binding.resetBend}>
+                Сбросить изгиб
+              </button>
+            </div>
+          )}
           <HeadPicker
             side="start"
             value={style.startHead ?? null}
@@ -274,6 +298,18 @@ export function StylePanel({
             value={style.endHead ?? null}
             onChange={(endHead) => onChange({ endHead })}
           />
+          {style.startHead && style.endHead && style.startHead !== style.endHead && (
+            <button
+              type="button"
+              className={styles.detach}
+              onClick={() => {
+                if (style.startHead && style.endHead)
+                  onChange({ startHead: style.endHead, endHead: style.startHead });
+              }}
+            >
+              Поменять наконечники местами
+            </button>
+          )}
         </StyleSection>
       )}
       {style.fontSize !== undefined && (
@@ -281,6 +317,7 @@ export function StylePanel({
           <select
             className={controls.select}
             aria-label="Шрифт"
+            style={{ width: '100%', fontFamily: fontStack(style.fontFamily ?? 'sans', 'inherit') }}
             value={style.fontFamily ?? ''}
             onChange={(e) => {
               const family = FONT_FAMILIES.find((f) => f === e.target.value);
@@ -289,34 +326,66 @@ export function StylePanel({
           >
             {style.fontFamily === null && <option value="">Разные</option>}
             {FONT_FAMILIES.map((family) => (
-              <option key={family} value={family}>
+              <option
+                key={family}
+                value={family}
+                style={{ fontFamily: fontStack(family, 'var(--font)') }}
+              >
                 {FONT_NAMES[family]}
               </option>
             ))}
           </select>
-          <select
-            className={controls.select}
-            aria-label="Размер шрифта"
-            value={style.fontSize ?? ''}
-            onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
-          >
-            {style.fontSize === null && <option value="">—</option>}
-            {/* Размер из чужого документа, которого нет в списке, тоже виден. */}
-            {style.fontSize !== null && !FONT_SIZES.some((size) => size === style.fontSize) && (
-              <option value={style.fontSize}>{style.fontSize}</option>
-            )}
-            {FONT_SIZES.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
+          <div className={styles.sizeRow}>
+            <label>
+              Размер
+              <input
+                className={controls.select}
+                aria-label="Свой размер шрифта"
+                type="number"
+                step="any"
+                min={MIN_FONT_SIZE}
+                max={MAX_FONT_SIZE}
+                key={style.fontSize}
+                placeholder="—"
+                defaultValue={style.fontSize ?? ''}
+                onBlur={(event) => {
+                  const field = event.currentTarget;
+                  const size = field.valueAsNumber;
+                  if (Number.isFinite(size) && field.validity.valid && size !== style.fontSize)
+                    onChange({ fontSize: size });
+                  else field.value = String(style.fontSize ?? '');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape')
+                    event.currentTarget.value = String(style.fontSize ?? '');
+                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+                }}
+              />
+            </label>
+            <select
+              className={controls.select}
+              aria-label="Размер шрифта"
+              value={style.fontSize ?? ''}
+              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+            >
+              {style.fontSize === null && <option value="">—</option>}
+              {/* Размер из чужого документа, которого нет в списке, тоже виден. */}
+              {style.fontSize !== null && !FONT_SIZES.some((size) => size === style.fontSize) && (
+                <option value={style.fontSize}>{style.fontSize}</option>
+              )}
+              {FONT_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size} px
+                </option>
+              ))}
+            </select>
+          </div>
           <div className={styles.toggles}>
             <button
               type="button"
               className={styles.toggle}
               aria-label="Жирный"
-              title="Жирный"
+              title="Жирный (Ctrl+B)"
               aria-pressed={toggleState(style.bold)}
               onClick={() => onChange({ bold: style.bold !== true })}
             >
@@ -326,7 +395,7 @@ export function StylePanel({
               type="button"
               className={styles.toggle}
               aria-label="Курсив"
-              title="Курсив"
+              title="Курсив (Ctrl+I)"
               aria-pressed={toggleState(style.italic)}
               onClick={() => onChange({ italic: style.italic !== true })}
             >

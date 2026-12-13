@@ -29,6 +29,8 @@ const TOOL_KEYS: Partial<Record<string, Tool>> = {
 
 /** Команды с Ctrl (⌘ на Mac). Ключ — латинская буква клавиши. */
 const CTRL_COMMANDS: Partial<Record<string, (editor: Editor, shift: boolean) => void>> = {
+  b: (editor) => editor.setStyle({ bold: editor.selectionStyle()?.bold !== true }),
+  i: (editor) => editor.setStyle({ italic: editor.selectionStyle()?.italic !== true }),
   z: (editor, shift) => {
     if (shift) editor.redo();
     else editor.undo();
