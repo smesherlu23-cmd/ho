@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { copyFromMenu } from '../../editor/clipboard';
 import type { Editor } from '../../editor/Editor';
 import { useEditorState } from '../../editor/useEditorState';
 import { hasText } from '../../model/queries';
-import type { Point } from '../../model/types';
+import type { BoardElement, Point } from '../../model/types';
 import { MenuItem, MenuSeparator, moveMenuFocus } from '../../ui/Menu';
 import menuStyles from '../../ui/Menu.module.css';
 import { useDismiss } from '../../ui/useDismiss';
@@ -18,10 +19,14 @@ const EDGE = 8;
  */
 export function BoardMenu({
   editor,
+  boardId,
+  onCopyResult,
   at,
   onClose,
 }: {
   editor: Editor;
+  boardId: string;
+  onCopyResult: (written: boolean) => void;
   /** Где щёлкнули, в координатах холста. */
   at: Point;
   onClose: () => void;
@@ -51,6 +56,11 @@ export function BoardMenu({
       ?.focus({ focusVisible: false });
   }, [at]);
 
+  const write = (elements: readonly BoardElement[]) => {
+    const written = copyFromMenu(elements, boardId);
+    onCopyResult(written);
+    return written;
+  };
   const single = editor.singleSelected();
   const selected = selection.size > 0;
   const empty = editor.page.list().length === 0;
@@ -75,7 +85,13 @@ export function BoardMenu({
         </MenuItem>
       )}
       {selected && (
-        <MenuItem shortcut="Ctrl+C" onClick={run(() => editor.copySelection())}>
+        <MenuItem
+          shortcut="Ctrl+C"
+          onClick={run(() => {
+            const copied = editor.copySelection();
+            if (copied) write(copied);
+          })}
+        >
           Копировать
         </MenuItem>
       )}
@@ -92,7 +108,7 @@ export function BoardMenu({
               </MenuItem>
             )
           )}
-          <MenuItem shortcut="Ctrl+X" onClick={run(() => editor.cutSelection())}>
+          <MenuItem shortcut="Ctrl+X" onClick={run(() => editor.cutSelection(write))}>
             Вырезать
           </MenuItem>
           <MenuItem shortcut="Ctrl+D" onClick={run(() => editor.duplicateSelection())}>

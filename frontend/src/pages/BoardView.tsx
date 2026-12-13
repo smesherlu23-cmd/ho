@@ -94,6 +94,7 @@ export function BoardView({
   const [shapesOpen, setShapesOpen] = useState(false);
   /** Где открыто контекстное меню холста; null — закрыто. */
   const [menuAt, setMenuAt] = useState<Point | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const { insert, uploading, error, dismissError } = useFileInsert(editor, files);
   const picker = useRef<HTMLInputElement>(null);
   const [minimap, setMinimap] = useStoredFlag(storageKeys.minimap, false);
@@ -225,6 +226,18 @@ export function BoardView({
                 {uploading === 1 ? 'Загружается файл…' : `Загружаются файлы: ${uploading}…`}
               </p>
             )}
+            {copyFailed && (
+              <p className={styles.notice} role="alert">
+                Не удалось записать в системный буфер. Используйте Ctrl+C или Ctrl+X.
+                <button
+                  type="button"
+                  className={styles.noticeClose}
+                  onClick={() => setCopyFailed(false)}
+                >
+                  Закрыть
+                </button>
+              </p>
+            )}
             {error && uploading === 0 && (
               <p className={styles.notice} role="alert">
                 {error}
@@ -309,6 +322,8 @@ export function BoardView({
           {menuAt && (
             <BoardMenu
               editor={editor}
+              boardId={files.boardId}
+              onCopyResult={(written) => setCopyFailed(!written)}
               at={menuAt}
               onClose={() => {
                 setMenuAt(null);

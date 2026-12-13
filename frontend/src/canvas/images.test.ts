@@ -49,15 +49,38 @@ describe('ImageCache', () => {
     expect(cache.get('a')).toBe(last());
   });
 
+  it('retries a failed download immediately for export, once per file', async () => {
+    const cache = new ImageCache((id) => id);
+    cache.get('b');
+    last().settle.reject(new Error('offline'));
+    await Promise.resolve();
+    const ready = cache.ready(['b', 'b']);
+    await Promise.resolve();
+    expect(FakeImage.created).toHaveLength(2);
+    last().settle.resolve(undefined);
+    await ready;
+    expect(cache.get('b')).toBe(last());
+  });
+
+  it('prevents export of a placeholder when the retry fails', async () => {
+    const cache = new ImageCache((id) => id);
+    const ready = cache.ready(['b']);
+    last().settle.reject(new Error('offline'));
+    await Promise.resolve();
+    await Promise.resolve();
+    last().settle.reject(new Error('offline'));
+    await expect(ready).rejects.toThrow('повторите экспорт');
+  });
+
   it('keeps a placeholder for a broken image and retries it later', async () => {
     vi.useFakeTimers();
     const cache = new ImageCache((id) => `/files/${id}`);
     const unsubscribe = cache.subscribe(() => {
       throw new Error('A broken image must not trigger a redraw');
     });
-    const ready = cache.ready(['b']);
+    cache.get('b');
     last().settle.reject(new Error('broken'));
-    await ready;
+    await Promise.resolve();
     expect(cache.get('b')).toBeNull();
     expect(FakeImage.created).toHaveLength(1);
 

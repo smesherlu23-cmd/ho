@@ -1,4 +1,5 @@
-import { FONT_SIZE, TEXT_PADDING, estimateMeasure, wrapText } from '../model/textLayout';
+import { growTextBox } from './textBox';
+import { FONT_SIZE } from '../model/textLayout';
 import { guideTargets, smartSnap, type Guide } from './guides';
 import {
   container,
@@ -50,7 +51,6 @@ import { bindTargetAt, elementAt, hasText } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
 import {
   textStyleOf,
-  cssFont,
   STYLE_KEYS,
   type StyleKey,
   type StyleProps,
@@ -236,7 +236,9 @@ export class Editor {
   private draftText = '';
   private draftFromGrid = false;
   tableDraft?: TableDraft;
-  private initialRowText?: string;
+  private initialText = '';
+  /** До завершения ввода новый текст виден только автору. Пустая рамка не попадает в Yjs. */
+  private pendingText?: ShapeElement;
   editingCell: Cell = { row: 0, col: 0 };
   editingNewRows = false;
   marquee: Bounds | null = null;
@@ -392,10 +394,15 @@ export class Editor {
   }
 
   get selectedGroup() {
-    const items = this.selectedElements();
-    const first = items[0];
+    const firstId = this.selection.values().next().value;
+    if (!firstId) return;
+    const first = this.lookup(firstId);
     const key = first && groupKey(first, this.inside);
-    if (!key || !items.every((el) => groupKey(el, this.inside) === key)) return;
+    if (!key) return;
+    for (const id of this.selection) {
+      const item = this.lookup(id);
+      if (!item || groupKey(item, this.inside) !== key) return;
+    }
     return first.groups?.find((g) => g.id === key);
   }
 
@@ -516,12 +523,12 @@ export class Editor {
     const dx = next.x - box.x,
       dy = next.y - box.y;
     const single = this.singleSelected();
-    const carried = this.carriedBySelection();
+    const carried = [...this.carriedBySelection().keys()].map(this.lookup);
     this.mutate(() => {
       if (single && !isArrow(single)) {
-        this.doc.update(single.id, patch);
+        this.updateShape(single.id, patch);
       } else this.transformGroup(this.selectedElements(), box, next);
-      if (dx || dy) for (const id of carried.keys()) this.moveElement(id, dx, dy);
+      if (dx || dy) for (const item of carried) this.moveElement(item, dx, dy);
     });
   }
 
@@ -531,7 +538,24 @@ export class Editor {
     return true;
   }
 
-  private readonly lookup = (id: string) => this.page.get(id);
+  readonly lookup = (id: string) =>
+    this.pendingText?.id === id ? this.pendingText : this.page.get(id);
+
+  private updateShape(id: string, patch: Partial<ShapeElement>) {
+    if (this.pendingText?.id !== id) {
+      this.doc.update(id, patch);
+      return;
+    }
+    this.pendingText = { ...this.pendingText, ...patch };
+    this.selectionStyleCache = null;
+    this.emit();
+  }
+
+  private discardPendingText() {
+    if (!this.pendingText) return;
+    this.pendingText = undefined;
+    this.selection = new Set();
+  }
 
   private arrow(id: string): ArrowElement | undefined {
     const el = this.lookup(id);
@@ -550,6 +574,8 @@ export class Editor {
     if (readOnly === this.readOnly) return;
     this.readOnly = readOnly;
     if (readOnly) {
+      this.doc.stopCapturing();
+      this.discardPendingText();
       this.interaction = { type: 'none' };
       this.stroke = null;
       this.guides = [];
@@ -568,6 +594,7 @@ export class Editor {
   setPage(id: string): void {
     if (id === this.pageId || !this.doc.hasPage(id)) return;
     this.stopEditing();
+    this.doc.stopCapturing();
     this.interaction = { type: 'none' };
     this.stroke = null;
     this.guides = [];
@@ -662,8 +689,9 @@ export class Editor {
               change.bold !== undefined ||
               change.italic !== undefined)
           ) {
-            this.doc.update(el.id, { ...change, ...growTextBox({ ...el, ...change }) });
-          } else this.doc.update(el.id, change);
+            this.updateShape(el.id, { ...change, ...growTextBox({ ...el, ...change }) });
+          } else if (isArrow(el)) this.doc.update(el.id, change);
+          else this.updateShape(el.id, change);
         }
       });
       this.doc.stopCapturing();
@@ -715,10 +743,13 @@ export class Editor {
       units.flatMap((unit) => unit.items.map((el) => [el.id, unit.id] as const)),
     );
     const carried = this.carriedBySelection(new Set(owners.keys()));
+    const moves = [...owners, ...carried].map(([id, owner]) => ({
+      item: this.lookup(id),
+      delta: offsets.get(owners.get(owner) ?? owner),
+    }));
     this.mutate(() => {
-      for (const [id, owner] of [...owners, ...carried]) {
-        const delta = offsets.get(owners.get(owner) ?? owner);
-        if (delta) this.moveElement(id, delta.x, delta.y);
+      for (const { item, delta } of moves) {
+        if (delta) this.moveElement(item, delta.x, delta.y);
       }
     });
   }
@@ -791,7 +822,7 @@ export class Editor {
     const rotation = normalizeRotation(degrees);
     if ((shape.rotation ?? 0) === rotation) return;
     this.doc.stopCapturing();
-    this.doc.update(shape.id, { rotation });
+    this.updateShape(shape.id, { rotation });
     this.doc.stopCapturing();
   }
 
@@ -835,6 +866,14 @@ export class Editor {
   }
 
   setViewport(size: ViewportSize): void {
+    if (size.width <= 0 || size.height <= 0) return;
+    const old = this.viewport;
+    if (old.width === size.width && old.height === size.height) return;
+    if (old.width && old.height) {
+      const resize = (camera: Camera) => centerOn(camera, center(visibleBounds(camera, old)), size);
+      this.camera = resize(this.camera);
+      for (const [id, camera] of this.cameras) this.cameras.set(id, resize(camera));
+    }
     this.viewport = size;
     this.emit();
   }
@@ -1019,6 +1058,7 @@ export class Editor {
     }
     if (button !== 0) return;
     if (this.editingId) this.stopEditing();
+    this.doc.beginGesture();
 
     const { tool } = this;
     if (tool === 'pen') this.beginStroke(world);
@@ -1045,7 +1085,7 @@ export class Editor {
   private beginCreate(kind: ShapeTool, world: Point): void {
     const id = newId();
     const spec = shapeSpec(kind);
-    this.doc.add({
+    const shape: ShapeElement = {
       id,
       kind,
       page: this.pageId,
@@ -1061,7 +1101,9 @@ export class Editor {
       text: this.preset?.text ?? spec.initial?.text ?? '',
       // Прозрачные рамки лежат под схемой. Слой экрана макета уточняем по его готовому размеру.
       z: spec.container && spec.fill === 'transparent' ? this.doc.bottomZ() : this.doc.nextZ(),
-    });
+    };
+    if (kind === 'text') this.pendingText = shape;
+    else this.doc.add(shape);
     this.selection = new Set([id]);
     this.interaction = { type: 'create', id, origin: world };
     this.emit();
@@ -1150,10 +1192,11 @@ export class Editor {
         this.interaction = { type: 'none' };
       } else {
         const carried = this.carriedBySelection();
+        const bounds =
+          contentBounds(this.selectedElements(), this.lookup) ?? elementBounds(hit, this.lookup);
         this.interaction = {
           type: 'move',
-          bounds:
-            contentBounds(this.selectedElements(), this.lookup) ?? elementBounds(hit, this.lookup),
+          bounds,
           targets:
             isArrow(hit) && this.selection.size === 1
               ? []
@@ -1164,10 +1207,7 @@ export class Editor {
                 ),
           origin: world,
           current: world,
-          anchor: this.selectedGroup
-            ? (contentBounds(this.selectedElements(), this.lookup) ??
-              elementBounds(hit, this.lookup))
-            : elementBounds(hit, this.lookup),
+          anchor: this.selectedGroup ? bounds : elementBounds(hit, this.lookup),
           applied: { x: 0, y: 0 },
           moved: false,
           shiftClick: shift,
@@ -1223,7 +1263,7 @@ export class Editor {
         return;
       case 'create': {
         const b = normalizeBounds(it.origin, world);
-        this.doc.update(it.id, b);
+        this.updateShape(it.id, b);
         return;
       }
       case 'bend': {
@@ -1389,7 +1429,7 @@ export class Editor {
       }
     }
     if (el.kind === 'text') Object.assign(change, growTextBox({ ...el, ...change }));
-    this.doc.update(id, change);
+    this.updateShape(id, change);
     this.tool = 'select';
     this.preset = null;
     // Для текста, стикеров и строк данных ввод открывается сразу после размещения.
@@ -1438,16 +1478,17 @@ export class Editor {
 
   private moveSelection(dx: number, dy: number, carried: ReadonlyMap<string, string>): void {
     if (dx === 0 && dy === 0) return;
+    // Читаем фигуры из одного снимка до первой записи. Иначе после каждого
+    // перемещения пришлось бы заново собирать список всей страницы.
+    const items = [...this.selection, ...carried.keys()].map(this.lookup);
     this.doc.transact(() => {
-      for (const id of this.selection) this.moveElement(id, dx, dy);
-      for (const id of carried.keys()) this.moveElement(id, dx, dy);
+      for (const item of items) this.moveElement(item, dx, dy);
     });
   }
 
-  private moveElement(id: string, dx: number, dy: number): void {
-    if (!this.eligible(id)) return;
-    const el = this.lookup(id);
-    if (!el) return;
+  private moveElement(el: BoardElement | undefined, dx: number, dy: number): void {
+    if (!el || el.hidden || el.locked) return;
+    const { id } = el;
     if (isArrow(el)) {
       // Привязанные концы следуют за фигурой, свободные двигаются вместе со стрелкой.
       const shift = (end: ArrowEnd): ArrowEnd => ({ x: end.x + dx, y: end.y + dy });
@@ -1566,7 +1607,7 @@ export class Editor {
     const mode = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
     this.editingNewRows = !!mode && origin === 'new';
     this.tableDraft = mode === 'table' ? this.doc.tableDraft(id) : undefined;
-    this.initialRowText = mode ? el.text : undefined;
+    this.initialText = el.text;
     this.editingCell =
       mode && !isArrow(el) && origin && origin !== 'new'
         ? cellAt(el, toLocal(el, origin), dataRows(mode, el.text))
@@ -1606,8 +1647,19 @@ export class Editor {
     const id = this.editingId;
     if (id === null) return;
     this.editingId = null;
-    // Простое открытие и закрытие таблицы не откатывает изменения другого участника.
-    if (this.draftText !== this.initialRowText) this.saveText(id, this.draftText);
+    const pending = this.pendingText;
+    if (pending?.id === id) {
+      if (this.draftText.trim() && this.doc.hasPage(pending.page)) {
+        const shape = { ...pending, text: this.draftText };
+        this.pendingText = undefined;
+        this.doc.stopCapturing();
+        this.doc.add({ ...shape, ...growTextBox(shape) });
+        this.doc.stopCapturing();
+      } else this.discardPendingText();
+    } else if (this.draftText !== this.initialText && this.eligible(id)) {
+      // Сравниваем с началом ввода. Текущий текст мог уже изменить другой участник.
+      this.saveText(id, this.draftText);
+    }
     this.tableDraft = undefined;
     this.draftText = '';
     this.emit();
@@ -1690,10 +1742,12 @@ export class Editor {
   }
 
   /** Копирует и удаляет выделенное. Возвращает то же, что copySelection. */
-  cutSelection(): readonly BoardElement[] | null {
+  cutSelection(
+    write?: (elements: readonly BoardElement[]) => boolean,
+  ): readonly BoardElement[] | null {
     if (this.readOnly) return null;
     const copied = this.copySelection();
-    if (copied) {
+    if (copied && (!write || write(copied))) {
       this.selection = new Set(
         withContents(this.page, this.selection)
           .filter((el) => !el.locked)
@@ -1726,6 +1780,7 @@ export class Editor {
     const lookup = (id: string) => byId.get(id);
     const bounds = contentBounds(elements, lookup);
     if (!bounds) return false;
+    this.clipboard = elements;
     const count = this.pasteSeries?.key === first.id ? this.pasteSeries.count + 1 : 1;
     this.pasteSeries = { key: first.id, count };
     const area = this.visibleArea();
@@ -1784,6 +1839,7 @@ export class Editor {
   restoreVersion(version: BoardDocument): boolean {
     if (this.readOnly) return false;
     this.stopEditing();
+    this.doc.stopCapturing();
     this.interaction = { type: 'none' };
     this.stroke = null;
     this.guides = [];
@@ -1813,27 +1869,4 @@ export class Editor {
     this.startEditing(el.id);
     return true;
   }
-}
-
-/** У отдельного текста расширяем рамку под длинное слово и добавленные строки.
- * Рамка не уменьшается, чтобы сохранить размер, заданный вручную. */
-function growTextBox(el: ShapeElement): Partial<Bounds> {
-  const style = textStyleOf(el);
-  const ctx =
-    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : null;
-  if (ctx)
-    ctx.font = cssFont(
-      style,
-      getComputedStyle(document.documentElement).getPropertyValue('--font') || 'sans-serif',
-    );
-  const measure = ctx
-    ? (text: string) => ctx.measureText(text).width
-    : estimateMeasure(style.fontSize);
-  const pad = 2 * TEXT_PADDING;
-  let w = el.w;
-  for (const word of el.text.split(/\s+/)) w = Math.max(w, Math.ceil(measure(word)) + pad);
-  const lines = wrapText(measure, el.text, w - pad);
-  const h = Math.max(el.h, lines.length * style.lineHeight + pad);
-  if (w === el.w && h === el.h) return {};
-  return { x: el.x + (el.w - w) / 2, y: el.y + (el.h - h) / 2, w, h };
 }

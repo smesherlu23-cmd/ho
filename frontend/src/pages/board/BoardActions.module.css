@@ -72,6 +72,9 @@
     top: calc(100% + 8px);
     right: 0;
     width: max-content;
+    max-height: calc(100dvh - 70px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     max-width: calc(100vw - 24px);
     z-index: 11;
     padding: 6px;
@@ -86,7 +89,7 @@
     align-items: stretch;
   }
   .actions > button {
-    height: 38px;
+    min-height: 38px;
     justify-content: flex-start;
   }
   .actions > button[data-primary] {

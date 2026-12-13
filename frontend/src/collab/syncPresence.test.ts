@@ -45,7 +45,8 @@ describe('syncPresence', () => {
     bob.editor.setCamera({ x: -100, y: 0, zoom: 2 });
     expect(seen()?.view).toEqual({ x: 100, y: 0, w: 400, h: 300 });
     bob.editor.setViewport({ width: 400, height: 600 });
-    expect(seen()?.view).toEqual({ x: 100, y: 0, w: 200, h: 300 });
+    // Ширина уменьшилась вдвое. Центр вида остаётся в точке (300, 150).
+    expect(seen()?.view).toEqual({ x: 200, y: 0, w: 200, h: 300 });
 
     // У новой страницы своя камера, и вид после смены страницы публикуется заново.
     const page = bob.editor.doc.addPage('Контейнеры');

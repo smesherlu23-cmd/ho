@@ -25,7 +25,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
     ctx.restore();
   } else
     for (const id of editor.selection) {
-      const el = editor.page.get(id);
+      const el = editor.lookup(id);
       if (!el || isArrow(el)) continue;
       const pad = 4 / zoom;
       ctx.save();

@@ -12,7 +12,7 @@ import {
   SMALL_FONT_SIZE,
   SMALL_LINE_HEIGHT,
   TEXT_PADDING,
-  estimateMeasure,
+  type Measure,
   wrapText,
 } from '../model/textLayout';
 import {
@@ -23,6 +23,7 @@ import {
   type TextAlign,
   isArrow,
 } from '../model/types';
+import { growTextBox, measureFor } from './textBox';
 import type { Editor } from './Editor';
 import styles from './TextEditor.module.css';
 import { RowsEditor } from './RowsEditor';
@@ -61,11 +62,11 @@ const base = {
 } as const;
 
 /** Место и вид текста элемента: те же, что при отрисовке на холсте. */
-function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
+function frameOf(element: BoardElement, editor: Editor, text: string, measure: Measure): Frame {
   if (isArrow(element)) {
     const anchor = labelAnchor(arrowPath(element, (id) => editor.page.get(id)));
     const style = textStyleOf(element);
-    const lines = wrapText(estimateMeasure(style.fontSize), text, LABEL_MAX_WIDTH).length;
+    const lines = wrapText(measure, text, LABEL_MAX_WIDTH).length;
     const h = lines * style.lineHeight + LABEL_PADDING * 2;
     return {
       ...base,
@@ -79,7 +80,11 @@ function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
   const color = element.stroke;
   if (element.kind === 'path') return { ...base, color, box: element };
   const spec = shapeSpec(element.kind);
-  const box = spec.textBox(element);
+  const box = spec.textBox(
+    element.kind === 'text'
+      ? { ...element, ...growTextBox({ ...element, text }, measure) }
+      : element,
+  );
   const small = { fontSize: SMALL_FONT_SIZE, lineHeight: SMALL_LINE_HEIGHT };
   switch (spec.text) {
     case 'compartments':
@@ -109,18 +114,9 @@ function frameOf(element: BoardElement, editor: Editor, text: string): Frame {
   }
 }
 
-/**
- * Сколько строк займёт текст в поле: с переносами по ширине, как на холсте. Ширина строки
- * оценивается без холста, как для подписей стрелок: поле ввода только ставит текст по высоте.
- */
-function lineCount(text: string, frame: Frame, width: number): number {
-  const room = width - TEXT_PADDING * 2;
-  return Math.max(1, wrapText(estimateMeasure(frame.fontSize), text, room).length);
-}
-
 /** Поле ввода поверх фигуры или подписи стрелки, текст которой сейчас редактируется. */
 export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
-  const element = editor.page.get(id);
+  const element = editor.lookup(id);
   const [value, setValue] = useState(() => editor.editingText);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -160,7 +156,8 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     if (rows) return <RowsEditor editor={editor} element={element} mode={rows} title={label} />;
   }
   const { zoom } = editor.camera;
-  const frame = frameOf(element, editor, value);
+  const measure = measureFor(textStyleOf(element));
+  const frame = frameOf(element, editor, value, measure);
   const { box } = frame;
   // Повёрнутое поле: до поворота его ширина — высота полосы, высота — её ширина.
   const [w, boxHeight] = frame.vertical ? [box.h, box.w] : [box.w, box.h];
@@ -172,7 +169,8 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   const angle = (isArrow(element) ? 0 : (element.rotation ?? 0)) - (frame.vertical ? 90 : 0);
   const isLabel =
     !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).text === 'label';
-  const lines = isLabel ? 1 : lineCount(value, frame, w);
+  const room = frame.opaque ? w : w - TEXT_PADDING * 2;
+  const lines = isLabel ? 1 : wrapText(measure, value, room).length;
 
   const h =
     element.kind === 'text'
@@ -218,6 +216,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
       }}
       onBlur={standalone ? undefined : finish}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         // Подпись и заголовок — короткие строки: Enter завершает ввод, Shift+Enter переносит.
         const submit = frame.singleLine ? !e.shiftKey : e.ctrlKey || e.metaKey;
         if (e.key === 'Escape' || (e.key === 'Enter' && submit)) {

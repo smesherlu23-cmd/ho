@@ -39,6 +39,72 @@ function rectangle(id: string, x: number, y: number): ShapeElement {
 }
 
 describe('Editor', () => {
+  it('undoes a slow gesture in one step even with long pauses', () => {
+    vi.useFakeTimers();
+    try {
+      const editor = new Editor();
+      editor.setTool('rectangle');
+      editor.pointerDown({ x: 100, y: 100 });
+      editor.pointerMove({ x: 130, y: 120 });
+      vi.advanceTimersByTime(2000);
+      editor.pointerMove({ x: 250, y: 200 });
+      editor.pointerUp();
+      editor.undo();
+      expect(editor.doc.size).toBe(0);
+      editor.redo();
+      expect(editor.doc.list()).toMatchObject([{ w: 150, h: 100 }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['text', 'rectangle', 'sticky', 'arrow'] as const)(
+    'leaves concurrent edits to %s untouched when closing an unchanged draft',
+    (kind) => {
+      const editor = new Editor();
+      if (kind === 'arrow') {
+        editor.setTool('arrow');
+        drag(editor, [0, 0], [200, 100]);
+      } else editor.doc.add({ ...rectangle('id', 0, 0), kind });
+      const { id } = defined(editor.doc.list()[0]);
+      editor.doc.update(id, { text: 'До' });
+      editor.startEditing(id);
+      expect(editor.editingText).toBe('До');
+      editor.doc.update(id, { text: 'После' });
+      editor.stopEditing();
+      expect(editor.doc.get(id)?.text).toBe('После');
+    },
+  );
+
+  it('creates a styled text block in one step and leaves no undo entry for a blank draft', () => {
+    const editor = new Editor();
+    for (const text of ['Сообщение', '   ']) {
+      editor.setTool('text');
+      editor.pointerDown({ x: 300, y: 200 });
+      editor.pointerUp();
+      editor.setEditingText(text);
+      editor.setStyle({ fontSize: 32 });
+      expect(editor.doc.list()).toHaveLength(text.trim() ? 0 : 1);
+      editor.stopEditing();
+    }
+    expect(editor.doc.list()).toMatchObject([{ text: 'Сообщение', fontSize: 32 }]);
+    editor.undo();
+    expect(editor.doc.list()).toEqual([]);
+    editor.redo();
+    expect(editor.doc.list()).toMatchObject([{ text: 'Сообщение', fontSize: 32 }]);
+  });
+
+  it('preserves the center and zoom through hidden and resized viewports', () => {
+    const editor = new Editor();
+    editor.setViewport({ width: 1280, height: 720 });
+    editor.setCamera({ x: -45, y: 200, zoom: 2 });
+    const center = editor.viewportCenter();
+    editor.setViewport({ width: 0, height: 0 });
+    editor.setViewport({ width: 390, height: 844 });
+    expect(editor.viewportCenter()).toEqual(center);
+    expect(editor.camera.zoom).toBe(2);
+  });
+
   it('keeps large standalone text inside its bounds and undoes the resize with the style', () => {
     const editor = new Editor();
     editor.setTool('text');

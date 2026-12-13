@@ -51,6 +51,8 @@ export function labelLayout(
   return { lines, box: { x: anchor.x - w / 2, y: anchor.y - h / 2, w, h } };
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 /** Разбивает текст на строки не шире maxWidth. Переносы строк из текста сохраняются. */
 export function wrapText(
   measure: (text: string) => number,
@@ -62,11 +64,23 @@ export function wrapText(
     let line = '';
     for (const word of paragraph.split(' ')) {
       const candidate = line ? `${line} ${word}` : word;
-      if (line && measure(candidate) > maxWidth) {
-        lines.push(line);
-        line = word;
-      } else {
+      if (measure(candidate) <= maxWidth) {
         line = candidate;
+        continue;
+      }
+      if (line) lines.push(line);
+      if (measure(word) <= maxWidth) {
+        line = word;
+        continue;
+      }
+      // Длинная ссылка или идентификатор. Не разрываем эмодзи и буквы с диакритикой.
+      line = '';
+      for (const { segment } of graphemes.segment(word)) {
+        if (line && measure(line + segment) > maxWidth) {
+          lines.push(line);
+          line = '';
+        }
+        line += segment;
       }
     }
     lines.push(line);

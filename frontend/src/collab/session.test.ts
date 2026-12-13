@@ -40,6 +40,33 @@ describe('BoardSession', () => {
     vi.unstubAllGlobals();
   });
 
+  it('recovers the final edit only for the same account and board, without duplicates', () => {
+    const session = new BoardSession('draft', 'owner', 'Анна');
+    const stop = session.start();
+    session.editor.setTool('text');
+    session.editor.pointerDown({ x: 300, y: 200 });
+    session.editor.pointerUp();
+    session.editor.setEditingText('Задача');
+    window.dispatchEvent(new Event('pagehide'));
+    const update = Y.encodeStateAsUpdate(session.editor.doc.doc);
+    stop();
+    for (const [board, user] of [
+      ['draft', 'guest'],
+      ['other', 'owner'],
+    ] as const) {
+      const other = new BoardSession(board, user, 'Борис');
+      const end = other.start();
+      expect(other.editor.doc.list()).toEqual([]);
+      end();
+    }
+    const next = new BoardSession('draft', 'owner', 'Анна');
+    const end = next.start();
+    expect(next.editor.doc.list()).toMatchObject([{ text: 'Задача' }]);
+    Y.applyUpdate(next.editor.doc.doc, update);
+    expect(next.editor.doc.list()).toHaveLength(1);
+    end();
+  });
+
   it('connects to the board room and reports the connection status', () => {
     const session = new BoardSession('board-1', 'user-1', 'Анна');
     const stop = session.start();

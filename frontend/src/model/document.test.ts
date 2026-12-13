@@ -2,6 +2,7 @@ import * as Y from 'yjs';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardDocument, DEFAULT_PAGE_NAME } from './document';
 import { type ArrowElement, DEFAULT_PAGE, type ShapeElement } from './types';
+import { resolveArrow } from './geometry';
 import { fileId } from '../testing/helpers';
 
 const rect = (id: string, x = 0): ShapeElement => ({
@@ -47,9 +48,17 @@ describe('BoardDocument', () => {
       z: 2,
     };
     doc.add(arrow);
+    doc.update('a', { y: 120 });
+    const { start } = resolveArrow(arrow, (id) => doc.get(id));
+    doc.stopCapturing();
     doc.remove(['a']);
     expect(doc.get('a')).toBeUndefined();
-    expect((doc.get('arr') as ArrowElement).start).toEqual({ x: 10, y: 10 });
+    expect((doc.get('arr') as ArrowElement).start).toEqual(start);
+    doc.undo();
+    expect(doc.get('arr')).toEqual(arrow);
+    expect(doc.get('a')).toMatchObject({ y: 120 });
+    doc.redo();
+    expect((doc.get('arr') as ArrowElement).start).toEqual(start);
   });
 
   it('undoes and redoes local changes step by step', () => {

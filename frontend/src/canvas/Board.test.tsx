@@ -47,6 +47,17 @@ describe('Board', () => {
     expect(editor.tool).toBe('rectangle');
   });
 
+  it('releases pan on blur and ignores input method shortcuts', () => {
+    const editor = new Editor();
+    render(<Board editor={editor} />);
+    fireEvent.keyDown(window, { key: 'r', code: 'KeyR', isComposing: true });
+    expect(editor.tool).toBe('select');
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(editor.spaceHeld).toBe(true);
+    fireEvent.blur(window);
+    expect(editor.spaceHeld).toBe(false);
+  });
+
   it('leaves keys to an open menu: Enter picks an item there', () => {
     const editor = new Editor();
     editor.setTool('rectangle');
