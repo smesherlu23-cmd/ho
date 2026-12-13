@@ -24,6 +24,7 @@ const boardDocumentPrefix = (userId: string) => `whatever-board-user-${userId}:`
 
 export const storageKeys = {
   theme: 'whatever-theme',
+  textSize: (userId: string) => `whatever-text-size-${userId}`,
   /** Последний вошедший пользователь: с ним доски открываются без сети. */
   user: 'whatever-user',
   /** Права пользователя на доску, чтобы без сети открыть её в том же режиме. */

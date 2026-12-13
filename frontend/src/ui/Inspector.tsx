@@ -26,7 +26,7 @@ export function Inspector({
   const [expanded, setOpen] = useState<boolean>();
   const open = expanded ?? !compact;
   return (
-    <aside aria-label={label} className={styles.panel} data-expanded={open}>
+    <aside data-inspector="" aria-label={label} className={styles.panel} data-expanded={open}>
       <button
         type="button"
         className={styles.heading}

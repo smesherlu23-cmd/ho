@@ -129,6 +129,31 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
     ref.current?.select();
   }, []);
 
+  // У текстового блока поле и инспектор образуют одну область ввода.
+  // В Safari при нажатии на кнопку relatedTarget бывает null, поэтому
+  // учитываем и нажатие мышью, и переход фокуса клавишей Tab.
+  const standalone = element?.kind === 'text';
+  useEffect(() => {
+    const input = ref.current;
+    if (!standalone || !input) return;
+    const stage = input.parentElement;
+    const leave = (event: Event) => {
+      const target = event.target;
+      if (
+        target === input ||
+        (target instanceof Element && stage?.contains(target.closest('[data-inspector]')))
+      )
+        return;
+      if (editor.editingId === id) editor.stopEditing();
+    };
+    document.addEventListener('pointerdown', leave, true);
+    document.addEventListener('focusin', leave, true);
+    return () => {
+      document.removeEventListener('pointerdown', leave, true);
+      document.removeEventListener('focusin', leave, true);
+    };
+  }, [standalone, editor, id]);
+
   if (!element) return null;
   if (!isArrow(element) && element.kind !== 'path') {
     const { rows, label } = shapeSpec(element.kind);
@@ -180,6 +205,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   return (
     <textarea
       ref={ref}
+      data-board-text=""
       className={styles.input}
       aria-label={isArrow(element) ? 'Подпись стрелки' : 'Текст фигуры'}
       wrap={isLabel ? 'off' : 'soft'}
@@ -190,7 +216,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
         setValue(next);
         editor.setEditingText(next);
       }}
-      onBlur={finish}
+      onBlur={standalone ? undefined : finish}
       onKeyDown={(e) => {
         // Подпись и заголовок — короткие строки: Enter завершает ввод, Shift+Enter переносит.
         const submit = frame.singleLine ? !e.shiftKey : e.ctrlKey || e.metaKey;

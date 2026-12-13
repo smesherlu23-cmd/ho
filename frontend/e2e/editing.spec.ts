@@ -612,3 +612,40 @@ test('formats text and bends a curved line with the middle handle', async ({ bro
     .poll(async () => (await serverContent(page, board)).find((el) => el.kind === 'arrow'))
     .toMatchObject({ curvature: -0.2 });
 });
+
+test('empty text keeps focus across formatting and remembers the chosen size after reload', async ({
+  browser,
+}) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Размер текста');
+  await openBoard(page, board);
+  const tool = page.getByRole('toolbar').getByRole('button', { name: 'Текст', exact: true });
+  await tool.click();
+  const presets = page.getByLabel('Размер шрифта', { exact: true });
+  await presets.selectOption('32');
+  const at = await onCanvas(page, 450, 300);
+  await page.mouse.click(at.x, at.y);
+  const input = page.getByRole('textbox', { name: 'Текст фигуры' });
+  await expect(input).toHaveCSS('font-size', '32px');
+  const font = page.getByLabel('Шрифт', { exact: true });
+  await font.focus();
+  await font.selectOption('times');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS('font-family', /Times New Roman/);
+  await presets.selectOption('24');
+  await page.getByRole('button', { name: 'Сделать размером по умолчанию' }).click();
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText('Текст');
+  await input.press('Control+Enter');
+  await expect
+    .poll(async () => (await serverContent(page, board))[0])
+    .toMatchObject({ text: 'Текст', fontSize: 24, fontFamily: 'times' });
+  await page.reload();
+  await tool.click();
+  await expect(presets).toHaveValue('24');
+  await page.mouse.click(at.x, at.y);
+  await expect(input).toHaveCSS('font-size', '24px');
+  await input.press('Escape');
+  await expect(input).toBeHidden();
+  await expect.poll(() => serverElements(page, board)).toBe(1);
+});

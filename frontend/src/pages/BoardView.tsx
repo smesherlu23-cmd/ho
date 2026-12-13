@@ -15,7 +15,9 @@ import { useEditorState } from '../editor/useEditorState';
 import type { BoardFiles } from '../files/boardFiles';
 import type { Point } from '../model/types';
 import { ShapePanel } from '../ui/ShapePanel';
-import { StylePanel } from '../ui/StylePanel';
+import { FONT_SIZE } from '../model/textLayout';
+import { MIN_FONT_SIZE, MAX_FONT_SIZE } from '../model/types';
+import { StylePanel, TextDefaults } from '../ui/StylePanel';
 import { COMMENT_TOOL, IconButton, Toolbar } from '../ui/Toolbar';
 import { useStoredFlag } from '../ui/useStoredFlag';
 import { ZoomControls } from '../ui/ZoomControls';
@@ -67,6 +69,27 @@ export function BoardView({
   aside?: ReactNode;
 }) {
   const state = useEditorState(editor);
+  const stage = useRef<HTMLDivElement>(null);
+  const sizeKey = storageKeys.textSize(userId);
+  const [textSize, setTextSize] = useState(() => {
+    const saved = Number(localStorage.getItem(sizeKey));
+    return saved >= MIN_FONT_SIZE && saved <= MAX_FONT_SIZE ? saved : FONT_SIZE;
+  });
+  useEffect(() => {
+    editor.setDefaultTextSize(textSize);
+  }, [editor, textSize]);
+  const saveSize = (size: number) => {
+    editor.setDefaultTextSize(size);
+    setTextSize(size);
+    localStorage.setItem(sizeKey, String(size));
+  };
+  const textBlock = editor.singleSelected()?.kind === 'text';
+  const returnToText = () => {
+    if (textBlock && editor.editingId)
+      stage.current
+        ?.querySelector<HTMLTextAreaElement>('[data-board-text]')
+        ?.focus({ preventScroll: true });
+  };
   const [layersOpen, setLayersOpen] = useState(false);
   const [shapesOpen, setShapesOpen] = useState(false);
   /** Где открыто контекстное меню холста; null — закрыто. */
@@ -104,11 +127,22 @@ export function BoardView({
       {header}
       <main className={styles.main}>
         <div
+          ref={stage}
           className={styles.stage}
           data-map={minimap}
           data-focus={toolsHidden}
           data-library={!state.readOnly && (shapesOpen || layersOpen)}
-          onPointerDownCapture={() => follow?.stop()}
+          onPointerDownCapture={(event) => {
+            follow?.stop();
+            // При создании блока pointerdown холста предшествует blur поля размера.
+            if (
+              state.tool === 'text' &&
+              event.target instanceof HTMLCanvasElement &&
+              document.activeElement instanceof HTMLInputElement &&
+              stage.current?.contains(document.activeElement)
+            )
+              document.activeElement.blur();
+          }}
         >
           <Board
             editor={editor}
@@ -213,11 +247,25 @@ export function BoardView({
               onClose={() => setShapesOpen(false)}
             />
           )}
+          {!state.readOnly && state.tool === 'text' && state.selection.size === 0 && (
+            <TextDefaults size={textSize} save={saveSize} />
+          )}
           {!state.readOnly &&
             (state.selectionStyle !== null ||
               state.arrangeableCount >= 2 ||
               state.rotation !== null) && (
               <StylePanel
+                defaults={
+                  textBlock
+                    ? {
+                        size: textSize,
+                        save: (size) => {
+                          saveSize(size);
+                          returnToText();
+                        },
+                      }
+                    : undefined
+                }
                 title={selectionTitle(editor)}
                 key={userId}
                 userId={userId}
@@ -248,7 +296,10 @@ export function BoardView({
                     : undefined
                 }
                 onDetach={state.canDetach ? () => editor.detachArrow() : undefined}
-                onChange={(patch) => editor.setStyle(patch)}
+                onChange={(patch) => {
+                  editor.setStyle(patch);
+                  if (!(document.activeElement instanceof HTMLInputElement)) returnToText();
+                }}
                 arrangement={{
                   count: state.arrangeableCount,
                   onArrange: (command, options) => editor.arrangeSelection(command, options),

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { storageKeys } from '../config';
 import { Follow } from '../collab/follow';
 import { Editor } from '../editor/Editor';
 import { BoardFiles } from '../files/boardFiles';
@@ -18,6 +19,49 @@ describe('BoardView text editing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('allows formatting an empty draft, then discards it only on leaving the editor', () => {
+    const editor = new Editor();
+    editor.setTool('text');
+    editor.pointerDown({ x: 100, y: 100 });
+    editor.pointerUp();
+    render(
+      <BoardView editor={editor} userId="user-1" files={new BoardFiles('b1')} header={null} />,
+    );
+    const field = screen.getByRole('textbox', { name: 'Текст фигуры' });
+    const font = screen.getByLabelText('Шрифт');
+    fireEvent.pointerDown(font);
+    fireEvent.blur(field, { relatedTarget: null });
+    fireEvent.change(font, { target: { value: 'times' } });
+    expect(editor.singleSelected()).toMatchObject({ fontFamily: 'times' });
+    expect(editor.editingId).toBeTruthy();
+    fireEvent.pointerDown(screen.getByLabelText('Холст доски'), {
+      clientX: 500,
+      clientY: 500,
+      button: 0,
+    });
+    expect(editor.doc.size).toBe(0);
+    expect(editor.editingId).toBeNull();
+  });
+
+  it('uses the owner’s preferred size for new text, including double clicks', () => {
+    const key = storageKeys.textSize('user-1');
+    localStorage.setItem(key, '999');
+    const editor = new Editor();
+    editor.setTool('text');
+    render(
+      <BoardView editor={editor} userId="user-1" files={new BoardFiles('b1')} header={null} />,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Свой размер шрифта');
+    expect(input.value).toBe('16');
+    input.focus();
+    fireEvent.change(input, { target: { value: '27.5' } });
+    fireEvent.blur(input);
+    expect(localStorage.getItem(key)).toBe('27.5');
+    act(() => editor.doubleClick({ x: 120, y: 200 }));
+    expect(editor.singleSelected()).toMatchObject({ fontSize: 27.5 });
+    localStorage.removeItem(key);
   });
 
   it('folds object properties without losing selection and restores panels with Escape', () => {

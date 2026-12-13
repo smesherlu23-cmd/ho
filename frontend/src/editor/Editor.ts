@@ -1,4 +1,4 @@
-import { TEXT_PADDING, estimateMeasure, wrapText } from '../model/textLayout';
+import { FONT_SIZE, TEXT_PADDING, estimateMeasure, wrapText } from '../model/textLayout';
 import { guideTargets, smartSnap, type Guide } from './guides';
 import {
   container,
@@ -230,6 +230,7 @@ export class Editor {
   /** Размер холста. Его сообщает холст, пока он не показан — нули. */
   viewport: ViewportSize = { width: 0, height: 0 };
   tool: Tool = 'select';
+  private defaultTextSize = FONT_SIZE;
   selection = new Set<string>();
   editingId: string | null = null;
   private draftText = '';
@@ -800,6 +801,10 @@ export class Editor {
     this.emit();
   }
 
+  setDefaultTextSize(size: number): void {
+    this.defaultTextSize = size;
+  }
+
   /** Выбирает инструмент. preset задаёт текст и размер новой фигуры, например для интерфейса. */
   setTool(tool: Tool, preset: ShapePreset | null = null): void {
     if (this.readOnly && tool !== 'select' && tool !== 'comment') return;
@@ -1051,6 +1056,8 @@ export class Editor {
       stroke: DEFAULT_STROKE,
       fill: spec.fill,
       ...spec.initial,
+      ...(kind === 'text' &&
+        this.defaultTextSize !== FONT_SIZE && { fontSize: this.defaultTextSize }),
       text: this.preset?.text ?? spec.initial?.text ?? '',
       // Прозрачные рамки лежат под схемой. Слой экрана макета уточняем по его готовому размеру.
       z: spec.container && spec.fill === 'transparent' ? this.doc.bottomZ() : this.doc.nextZ(),
@@ -1381,6 +1388,7 @@ export class Editor {
         previous = child.z;
       }
     }
+    if (el.kind === 'text') Object.assign(change, growTextBox({ ...el, ...change }));
     this.doc.update(id, change);
     this.tool = 'select';
     this.preset = null;

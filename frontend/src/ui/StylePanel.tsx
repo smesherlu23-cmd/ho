@@ -82,6 +82,7 @@ function toggleState(value: boolean | null | undefined): 'true' | 'false' | 'mix
  */
 export function StylePanel({
   title,
+  defaults,
   style,
   onChange,
   userId,
@@ -92,6 +93,7 @@ export function StylePanel({
   onDetach,
 }: {
   title?: string;
+  defaults?: { size: number; save: (size: number) => void };
   geometry?: ComponentProps<typeof GeometryControls>;
   style: MixedStyle;
   rotation?: { degrees: number; onChange: (degrees: number) => void };
@@ -335,51 +337,21 @@ export function StylePanel({
               </option>
             ))}
           </select>
-          <div className={styles.sizeRow}>
-            <label>
-              Размер
-              <input
-                className={controls.select}
-                aria-label="Свой размер шрифта"
-                type="number"
-                step="any"
-                min={MIN_FONT_SIZE}
-                max={MAX_FONT_SIZE}
-                key={style.fontSize}
-                placeholder="—"
-                defaultValue={style.fontSize ?? ''}
-                onBlur={(event) => {
-                  const field = event.currentTarget;
-                  const size = field.valueAsNumber;
-                  if (Number.isFinite(size) && field.validity.valid && size !== style.fontSize)
-                    onChange({ fontSize: size });
-                  else field.value = String(style.fontSize ?? '');
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape')
-                    event.currentTarget.value = String(style.fontSize ?? '');
-                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
-                }}
-              />
-            </label>
-            <select
-              className={controls.select}
-              aria-label="Размер шрифта"
-              value={style.fontSize ?? ''}
-              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+          <FontSizeControl value={style.fontSize} onChange={(fontSize) => onChange({ fontSize })} />
+          {defaults && style.fontSize != null && (
+            <button
+              type="button"
+              className={styles.detach}
+              disabled={defaults.size === style.fontSize}
+              onClick={() => {
+                if (style.fontSize != null) defaults.save(style.fontSize);
+              }}
             >
-              {style.fontSize === null && <option value="">—</option>}
-              {/* Размер из чужого документа, которого нет в списке, тоже виден. */}
-              {style.fontSize !== null && !FONT_SIZES.some((size) => size === style.fontSize) && (
-                <option value={style.fontSize}>{style.fontSize}</option>
-              )}
-              {FONT_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size} px
-                </option>
-              ))}
-            </select>
-          </div>
+              {defaults.size === style.fontSize
+                ? 'Размер по умолчанию · ' + String(defaults.size) + ' px'
+                : 'Сделать размером по умолчанию'}
+            </button>
+          )}
           <div className={styles.toggles}>
             <button
               type="button"
@@ -417,6 +389,73 @@ export function StylePanel({
           />
         </StyleSection>
       )}
+    </Inspector>
+  );
+}
+
+function FontSizeControl({
+  value,
+  onChange,
+}: {
+  value: number | null;
+  onChange: (size: number) => void;
+}) {
+  return (
+    <div className={styles.sizeRow}>
+      <label>
+        Размер
+        <input
+          className={controls.select}
+          aria-label="Свой размер шрифта"
+          type="number"
+          step="any"
+          min={MIN_FONT_SIZE}
+          max={MAX_FONT_SIZE}
+          key={value}
+          placeholder="—"
+          defaultValue={value ?? ''}
+          onBlur={(event) => {
+            const field = event.currentTarget;
+            const size = field.valueAsNumber;
+            if (Number.isFinite(size) && field.validity.valid && size !== value) onChange(size);
+            else field.value = String(value ?? '');
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') event.currentTarget.value = String(value ?? '');
+            if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <select
+        className={controls.select}
+        aria-label="Размер шрифта"
+        value={value ?? ''}
+        onChange={(e) => e.target.value && onChange(Number(e.target.value))}
+      >
+        {value === null && <option value="">—</option>}
+        {/* Размер из чужого документа, которого нет в списке, тоже виден. */}
+        {value !== null && !FONT_SIZES.some((size) => size === value) && (
+          <option value={value}>{value}</option>
+        )}
+        {FONT_SIZES.map((size) => (
+          <option key={size} value={size}>
+            {size} px
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function TextDefaults({ size, save }: { size: number; save: (size: number) => void }) {
+  return (
+    <Inspector title="Текст" label="Настройки инструмента">
+      <StyleSection title="Размер по умолчанию">
+        <FontSizeControl value={size} onChange={save} />
+        <span className={styles.hint}>
+          Для новых текстовых блоков на всех досках в этом браузере.
+        </span>
+      </StyleSection>
     </Inspector>
   );
 }

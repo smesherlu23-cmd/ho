@@ -28,6 +28,16 @@
   color: var(--text-on-active);
 }
 
+.hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--selection);
+}
+.detach:disabled {
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
 .rotation {
   width: 100%;
   display: flex;
