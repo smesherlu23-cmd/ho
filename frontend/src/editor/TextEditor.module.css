@@ -10,11 +10,3 @@
   font-family: inherit;
   text-align: center;
 }
-
-.rows {
-  composes: input;
-  overflow: auto;
-  tab-size: 4;
-  outline: 1px solid var(--text-muted);
-  background: var(--canvas-bg);
-}

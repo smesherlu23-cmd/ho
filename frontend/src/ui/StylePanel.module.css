@@ -97,3 +97,16 @@
 .endpoint span {
   color: var(--text-muted);
 }
+
+.rowOption {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.rowOption input {
+  margin: 0;
+  accent-color: var(--bg-active);
+}

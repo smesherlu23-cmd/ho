@@ -1,29 +1,52 @@
-import { checkBoxSize, checkItem, tableCells, rowFontSize } from '../model/uiRows';
-import type { ShapeSpec } from '../model/shapes';
+import {
+  checkBoxSize,
+  checkItem,
+  columnsOf,
+  dataRows,
+  rowFontSize,
+  type RowMode,
+} from '../model/uiRows';
 import { cssFont, type TextStyle } from '../model/style';
 import { TEXT_PADDING } from '../model/textLayout';
-import type { Bounds } from '../model/types';
-
-type Mode = NonNullable<ShapeSpec['rows']>;
+import type { ShapeElement } from '../model/types';
 
 /** Рисуем только существующие ячейки, даже если длины строк сильно различаются. */
 export function drawRows(
   ctx: CanvasRenderingContext2D,
-  box: Bounds,
-  mode: Mode,
-  text: string,
+  box: ShapeElement,
+  mode: RowMode,
   style: TextStyle,
   uiFont: string,
   fit: (value: string, width: number) => string,
 ) {
-  const rows = mode === 'table' ? tableCells(text) : text.split('\n').map((line) => [line]);
-  const columns = rows.reduce((max, row) => Math.max(max, row.length), 1);
+  const rows = dataRows(mode, box.text);
+  const columns = columnsOf(rows);
   const height = box.h / rows.length;
   const width = box.w / columns;
   ctx.save();
   ctx.beginPath();
   ctx.rect(box.x, box.y, box.w, box.h);
   ctx.clip();
+  const header = mode === 'table' && box.tableHeader;
+  if (header || box.stripedRows) {
+    ctx.save();
+    if (header) {
+      ctx.globalAlpha = 0.14;
+      ctx.fillRect(box.x, box.y, box.w, height);
+    }
+    if (box.stripedRows) {
+      ctx.globalAlpha = 0.065;
+      for (let i = header ? 2 : 1; i < rows.length; i += 2)
+        ctx.fillRect(box.x, box.y + i * height, box.w, height);
+    }
+    ctx.restore();
+  }
+  if (mode !== 'table' && box.rowDividers) {
+    ctx.save();
+    ctx.globalAlpha = 0.26;
+    for (let i = 1; i < rows.length; i++) ctx.fillRect(box.x, box.y + i * height - 0.5, box.w, 1);
+    ctx.restore();
+  }
   if (mode === 'table') {
     ctx.beginPath();
     for (let i = 1; i < columns; i++) {
@@ -50,6 +73,10 @@ export function drawRows(
   const offset = { left: 0, center: room / 2, right: room }[style.align];
   rows.forEach((row, i) => {
     const y = box.y + (i + 0.5) * height;
+    if (header && i === 0) {
+      ctx.save();
+      ctx.font = cssFont({ ...style, fontSize, bold: true }, uiFont);
+    }
     if (mode === 'bullet') {
       ctx.beginPath();
       ctx.arc(left + fontSize * 0.4, y, fontSize * 0.16, 0, Math.PI * 2);
@@ -75,6 +102,7 @@ export function drawRows(
       row.forEach((cell, j) =>
         ctx.fillText(fit(cell, room), left + indent + offset + j * width, y),
       );
+    if (header && i === 0) ctx.restore();
   });
   ctx.restore();
 }

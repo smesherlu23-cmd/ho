@@ -1,4 +1,5 @@
 import { circle, type PathSink } from './pathSink';
+import type { RowMode } from './uiRows';
 import { UI_ROWS, UI_SYMBOLS } from './uiPrimitives';
 import { UI_CONTROLS } from './uiControls';
 import { sectionHeight } from './textLayout';
@@ -52,7 +53,7 @@ export interface ShapeSpec {
   /** У открытых контуров значков нет заливки. */
   strokeOnly?: boolean;
   /** Текст состоит из отдельных записей, одна на строку. */
-  rows?: 'bullet' | 'number' | 'check' | 'table';
+  rows?: RowMode;
   /** Основной контур. */
   outline(sink: PathSink, b: Bounds): void;
   /** Линии поверх заливки: только обводятся. */

@@ -231,6 +231,10 @@ export interface ShapeElement extends TextFormat, LineFormat {
   rotation?: number;
   /** Выбранное состояние элемента макета. */
   checked?: boolean;
+  /** Оформление строк списков и таблиц. */
+  tableHeader?: boolean;
+  stripedRows?: boolean;
+  rowDividers?: boolean;
   id: string;
   kind: ShapeKind;
   /** id страницы. У элементов, нарисованных до появления страниц, — DEFAULT_PAGE. */

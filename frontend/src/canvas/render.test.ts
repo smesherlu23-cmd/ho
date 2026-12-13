@@ -76,6 +76,39 @@ describe('renderBoard', () => {
     expect(named(calls, 'set font').at(-1)?.[1]).toContain('12px');
   });
 
+  it('renders a header and alternating row fills and draws list separators', () => {
+    const editor = new Editor();
+    editor.doc.add(
+      shape('table', 10, 10, {
+        kind: 'uiTable',
+        text: 'А | Б\nВ | Г\nД | Е',
+        w: 220,
+        h: 90,
+        tableHeader: true,
+        stripedRows: true,
+      }),
+    );
+    editor.doc.add(
+      shape('list', 10, 120, {
+        kind: 'uiNumbers',
+        text: 'Один\nДва',
+        w: 220,
+        h: 60,
+        rowDividers: true,
+      }),
+    );
+    const { ctx, calls } = recordingContext();
+    renderScene(ctx, editor, frame);
+    expect(named(calls, 'fillRect')).toEqual(
+      expect.arrayContaining([
+        ['fillRect', 10, 10, 220, 30],
+        ['fillRect', 10, 70, 220, 30],
+        ['fillRect', 10, 149.5, 220, 1],
+      ]),
+    );
+    expect(named(calls, 'set font')).toContainEqual(['set font', '700 16px sans-serif']);
+  });
+
   it('clips long values within their column without changing the saved text', () => {
     const editor = new Editor();
     const text = 'Значение | Б';

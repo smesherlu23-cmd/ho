@@ -19,6 +19,9 @@ import {
 
 /** Свойства, которые меняют на панели «Оформление». */
 export interface StyleProps {
+  tableHeader: boolean;
+  stripedRows: boolean;
+  rowDividers: boolean;
   checked: boolean;
   stroke: string;
   fill: string;
@@ -38,6 +41,9 @@ export interface StyleProps {
 export type StyleKey = keyof StyleProps;
 
 export const STYLE_KEYS: readonly StyleKey[] = [
+  'tableHeader',
+  'stripedRows',
+  'rowDividers',
   'checked',
   'stroke',
   'fill',
@@ -140,6 +146,11 @@ export function styleOf(el: BoardElement): Partial<StyleProps> {
     ...(!spec.strokeOnly && { fill: el.fill }),
     ...(line && { stroke: el.stroke, ...line }),
   };
+  if (spec.rows) {
+    style.stripedRows = el.stripedRows ?? false;
+    if (spec.rows === 'table') style.tableHeader = el.tableHeader ?? false;
+    else style.rowDividers = el.rowDividers ?? false;
+  }
   const checked = spec.initial?.checked;
   if (checked !== undefined) style.checked = el.checked ?? checked;
   if (!hasFormattedText(el)) return style;

@@ -1,0 +1,196 @@
+.panel {
+  position: absolute;
+  z-index: 12;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  width: min(500px, 96%);
+  max-height: min(440px, 96%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow:
+    var(--shadow),
+    0 10px 32px rgb(0 0 0 / 10%);
+  font-size: 13px;
+  overflow: auto;
+}
+
+.header,
+.footer,
+.tools,
+.actions,
+.footer div,
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.header,
+.footer,
+.tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+}
+.header strong {
+  font-size: 15px;
+}
+.tabs {
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--bg-hover);
+  gap: 2px;
+}
+.tabs button,
+.move,
+.remove,
+.add {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 5px 9px;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.body,
+.text {
+  margin: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  min-height: 74px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.grid {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.grid th,
+.grid td {
+  border-inline-end: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+}
+.grid tr > :last-child {
+  border-inline-end: 0;
+}
+.grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.grid th {
+  color: var(--text-muted);
+  background: var(--bg-app);
+  font-weight: 500;
+  font-size: 12px;
+  height: 26px;
+}
+.grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.grid tr > th:first-child {
+  position: sticky;
+  left: 0;
+  width: 36px;
+}
+.grid thead th:first-child {
+  z-index: 3;
+}
+.grid th.active {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.grid td input {
+  scroll-margin: 28px 4px 4px 38px;
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+.grid input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--bg-active);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.grid td input:focus,
+.text:focus {
+  outline: 2px solid var(--selection);
+  outline-offset: -2px;
+}
+.grid td input.done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.tools {
+  padding: 8px 14px;
+  gap: 4px;
+}
+.actions {
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.actions span {
+  margin: 0 5px;
+}
+.move,
+.remove {
+  width: 28px;
+  padding: 2px 0;
+  font-size: 17px;
+  color: var(--text);
+}
+.move:hover,
+.remove:hover,
+.add:hover {
+  background: var(--bg-hover);
+}
+.remove:hover {
+  color: var(--danger);
+}
+.panel button:disabled {
+  background: transparent;
+  opacity: 0.35;
+  cursor: default;
+}
+.text {
+  resize: vertical;
+  height: 168px;
+  padding: 10px;
+  font: inherit;
+  line-height: 1.6;
+  tab-size: 8;
+  color: inherit;
+  background: var(--bg-panel);
+  margin-bottom: 12px;
+}
+.footer {
+  border-top: 1px solid var(--border);
+}
+.footer div:last-child {
+  margin-left: auto;
+}
+.add {
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 6px 9px;
+}

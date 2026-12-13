@@ -190,7 +190,8 @@ function drawShape(
   }
   if (el.kind === 'file') drawFileLabel(ctx, el, stroke, theme);
   else if (spec.text === 'compartments') drawCompartments(ctx, el, editing, stroke, theme);
-  else if (spec.text !== 'none' && !editing && el.text) drawText(ctx, el, spec, stroke, theme);
+  else if (spec.text !== 'none' && !editing && (el.text || spec.rows))
+    drawText(ctx, el, spec, stroke, theme);
 }
 
 /** Картинка, а пока она загружается или если не загрузилась — заглушка того же размера. */
@@ -287,7 +288,7 @@ function drawText(
   const room = box.w - TEXT_PADDING * 2;
   const measure = (t: string) => ctx.measureText(t).width;
   if (spec.rows) {
-    drawRows(ctx, box, spec.rows, el.text, style, theme.fontFamily, (text, width) =>
+    drawRows(ctx, el, spec.rows, style, theme.fontFamily, (text, width) =>
       fit(measure, text, width),
     );
     return;

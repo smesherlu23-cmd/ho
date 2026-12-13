@@ -99,13 +99,21 @@ test('places individual UI symbols and edits rows after reload', async ({ browse
   await expect(panel.getByRole('region', { name: 'Основа' })).toHaveCount(0);
   const input = page.getByRole('textbox', { name: 'Текст фигуры' });
   await place('Чек-лист', 640, 270);
+  const dialog = page.getByRole('dialog', { name: 'Чек-лист' });
+  await dialog.getByRole('button', { name: 'Текст', exact: true }).click();
   const tasks = '[x] Заголовок\n[ ] Описание\nФото';
   await input.fill(tasks);
   await input.press('Control+Enter');
   await place('Таблица', 640, 410);
   const data = 'Название\tСтатус\nПрофиль\tГотово\nНастройки\tВ работе';
-  await input.fill(data + '\n');
-  await input.press('Control+Enter');
+  const sheet = page.getByRole('dialog', { name: 'Таблица' });
+  await page.context().grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.evaluate((value) => navigator.clipboard.writeText(value), data + '\n');
+  await sheet.getByRole('textbox', { name: 'A1' }).press('Control+v');
+  await expect(sheet.getByRole('textbox', { name: 'B3' })).toHaveValue('В работе');
+  await sheet.getByRole('button', { name: 'Готово' }).click();
+  await page.getByRole('checkbox', { name: 'Строка заголовков' }).check();
+  await page.getByRole('checkbox', { name: 'Чередовать фон' }).check();
   await expect(input).toBeHidden();
 
   await expect
@@ -115,7 +123,12 @@ test('places individual UI symbols and edits rows after reload', async ({ browse
         expect.objectContaining({ kind: 'uiCheck', w: 24, h: 24, fill: 'transparent' }),
         expect.objectContaining({ kind: 'uiCross' }),
         expect.objectContaining({ kind: 'uiChecklist', text: tasks }),
-        expect.objectContaining({ kind: 'uiTable', text: data }),
+        expect.objectContaining({
+          kind: 'uiTable',
+          text: data,
+          tableHeader: true,
+          stripedRows: true,
+        }),
       ]),
     );
   await expect.poll(() => ink(page, { x: 486, y: 148, w: 24, h: 24 })).toBeGreaterThan(15);
@@ -133,8 +146,16 @@ test('places individual UI symbols and edits rows after reload', async ({ browse
     .toContainEqual(
       expect.objectContaining({ kind: 'uiChecklist', text: tasks.replace('[ ]', '[x]') }),
     );
-  const table = await onCanvas(page, 640, tableY);
+  const table = await onCanvas(page, 720, tableY);
   await page.mouse.dblclick(table.x, table.y);
+  const current = sheet.getByRole('textbox', { name: 'B2' });
+  await expect(current).toBeFocused();
+  await current.fill('Отмена');
+  await current.press('Escape');
+  await expect(sheet).toBeHidden();
+  await page.mouse.dblclick(table.x, table.y);
+  await expect(current).toHaveValue('Готово');
+  await sheet.getByRole('button', { name: 'Текст', exact: true }).click();
   await expect(input).toHaveValue(data);
   await input.fill('Имя | Роль\nИван | Редактор');
   await input.press('Control+Enter');

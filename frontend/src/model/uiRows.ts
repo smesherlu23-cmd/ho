@@ -42,3 +42,28 @@ export function toggleCheckAt(
   lines[index] = (item.checked ? '[ ] ' : '[x] ') + item.text;
   return lines.join('\n');
 }
+
+export type RowMode = 'bullet' | 'number' | 'check' | 'table';
+export interface Cell {
+  row: number;
+  col: number;
+}
+
+export function columnsOf(rows: string[][]): number {
+  return rows.reduce((max, row) => Math.max(max, row.length), 1);
+}
+
+export function dataRows(mode: RowMode, text: string): string[][] {
+  return mode === 'table' ? tableCells(text) : text.split('\n').map((line) => [line]);
+}
+
+/** Общая сетка для открытия нужной ячейки двойным щелчком и отрисовки. */
+export function cellAt(box: Bounds, point: Point, rows: string[][]): Cell {
+  function index(offset: number, size: number, count: number) {
+    return Math.max(0, Math.min(count - 1, Math.floor((offset / size) * count)));
+  }
+  return {
+    row: index(point.y - box.y, box.h, rows.length),
+    col: index(point.x - box.x, box.w, columnsOf(rows)),
+  };
+}

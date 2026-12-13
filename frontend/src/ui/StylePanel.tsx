@@ -94,6 +94,32 @@ export function StylePanel({
   const palette = useSavedColors(userId);
   return (
     <aside className={styles.panel} aria-label="Оформление">
+      {style.stripedRows !== undefined && (
+        <StyleSection title="Оформление строк">
+          {(
+            [
+              ['tableHeader', 'Строка заголовков'],
+              ['rowDividers', 'Разделители'],
+              ['stripedRows', 'Чередовать фон'],
+            ] as const
+          ).map(
+            ([key, label]) =>
+              style[key] !== undefined && (
+                <label key={key} className={styles.rowOption}>
+                  <input
+                    type="checkbox"
+                    checked={style[key] === true}
+                    ref={(node) => {
+                      if (node) node.indeterminate = style[key] === null;
+                    }}
+                    onChange={(event) => onChange({ [key]: event.target.checked })}
+                  />
+                  {label}
+                </label>
+              ),
+          )}
+        </StyleSection>
+      )}
       {style.checked !== undefined && (
         <StyleSection title="Состояние">
           <Segmented

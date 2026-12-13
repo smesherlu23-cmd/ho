@@ -27,6 +27,7 @@ import {
 } from '../model/types';
 import type { Editor } from './Editor';
 import styles from './TextEditor.module.css';
+import { RowsEditor } from './RowsEditor';
 
 interface Frame {
   /** Где стоит текст, в мировых координатах. */
@@ -131,6 +132,10 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   }, []);
 
   if (!element) return null;
+  if (!isArrow(element) && element.kind !== 'path') {
+    const { rows, label } = shapeSpec(element.kind);
+    if (rows) return <RowsEditor editor={editor} element={element} mode={rows} title={label} />;
+  }
   const { zoom } = editor.camera;
   const frame = frameOf(element, editor, value);
   const { box } = frame;
@@ -144,8 +149,7 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   const angle = (isArrow(element) ? 0 : (element.rotation ?? 0)) - (frame.vertical ? 90 : 0);
   const isLabel =
     !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).text === 'label';
-  const rows = !isArrow(element) && element.kind !== 'path' && shapeSpec(element.kind).rows;
-  const lines = rows ? value.split('\n').length : isLabel ? 1 : lineCount(value, frame, w);
+  const lines = isLabel ? 1 : lineCount(value, frame, w);
 
   const style: CSSProperties = {
     left: center.x - (w * zoom) / 2,
@@ -172,9 +176,9 @@ export function TextEditor({ editor, id }: { editor: Editor; id: string }) {
   return (
     <textarea
       ref={ref}
-      className={rows ? styles.rows : styles.input}
+      className={styles.input}
       aria-label={isArrow(element) ? 'Подпись стрелки' : 'Текст фигуры'}
-      wrap={isLabel || rows ? 'off' : 'soft'}
+      wrap={isLabel ? 'off' : 'soft'}
       value={value}
       style={style}
       onChange={(e) => {

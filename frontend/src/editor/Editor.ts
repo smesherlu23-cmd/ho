@@ -27,7 +27,7 @@ import {
   toLocal,
   toWorld,
 } from '../model/geometry';
-import { toggleCheckAt } from '../model/uiRows';
+import { type Cell, cellAt, columnsOf, dataRows, toggleCheckAt } from '../model/uiRows';
 import { newId } from '../model/ids';
 import { bindTargetAt, elementAt, hasText } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
@@ -196,6 +196,10 @@ export class Editor {
   selection = new Set<string>();
   editingId: string | null = null;
   private draftText = '';
+  private draftFromGrid = false;
+  private initialRowText?: string;
+  editingCell: Cell = { row: 0, col: 0 };
+  editingNewRows = false;
   marquee: Bounds | null = null;
   spaceHeld = false;
   /** Умное рисование: каждый штрих превращается в ровную фигуру, если он на неё похож. */
@@ -1028,7 +1032,8 @@ export class Editor {
     this.tool = 'select';
     this.preset = null;
     // Для текста, стикеров и строк данных ввод открывается сразу после размещения.
-    if (el.kind === 'text' || el.kind === 'sticky' || spec.rows) this.startEditing(id);
+    if (spec.rows) this.startEditing(id, 'new');
+    else if (el.kind === 'text' || el.kind === 'sticky') this.startEditing(id);
   }
 
   private finishArrow(id: string): void {
@@ -1157,7 +1162,7 @@ export class Editor {
     const hit = this.elementAt(this.toWorld(screen));
     if (hit && hasText(hit)) {
       this.selection = new Set([hit.id]);
-      this.startEditing(hit.id);
+      this.startEditing(hit.id, this.toWorld(screen));
     } else if (!hit) {
       this.tool = 'text';
       this.pointerDown(screen);
@@ -1184,15 +1189,22 @@ export class Editor {
 
   /**
    * Открывает редактирование текста фигуры. Набранный текст хранится здесь, а не в поле
-   * ввода: так он сохранится при любом способе закончить ввод — Esc, щелчком по холсту,
-   * сменой инструмента или уходом фокуса.
+   * ввода, чтобы сохранить правки при смене инструмента или щелчке по холсту.
    */
-  startEditing(id: string): void {
+  startEditing(id: string, origin?: Point | 'new'): void {
     if (this.readOnly || this.editingId === id) return;
     if (this.editingId) this.stopEditing();
     const el = this.lookup(id);
     if (!el || !hasText(el)) return;
+    const mode = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
+    this.editingNewRows = !!mode && origin === 'new';
+    this.initialRowText = mode ? el.text : undefined;
+    this.editingCell =
+      mode && !isArrow(el) && origin && origin !== 'new'
+        ? cellAt(el, toLocal(el, origin), dataRows(mode, el.text))
+        : { row: 0, col: 0 };
     this.editingId = id;
+    this.draftFromGrid = false;
     this.draftText = el.text;
     this.emit();
   }
@@ -1202,8 +1214,22 @@ export class Editor {
     return this.draftText;
   }
 
-  setEditingText(text: string): void {
+  setEditingText(text: string, fromGrid = false): void {
+    this.draftFromGrid = fromGrid;
     this.draftText = text;
+  }
+
+  cancelRowEditing(): void {
+    const id = this.editingId;
+    if (!id || this.readOnly) return;
+    this.editingId = null;
+    this.draftText = '';
+    if (this.editingNewRows) {
+      this.doc.stopCapturing();
+      this.doc.remove([id]);
+      this.doc.stopCapturing();
+    }
+    this.emit();
   }
 
   /** Завершает ввод и сохраняет текст. Пустой текстовый блок удаляется. */
@@ -1211,7 +1237,8 @@ export class Editor {
     const id = this.editingId;
     if (id === null) return;
     this.editingId = null;
-    this.saveText(id, this.draftText);
+    // Простое открытие и закрытие таблицы не откатывает изменения другого участника.
+    if (this.draftText !== this.initialRowText) this.saveText(id, this.draftText);
     this.draftText = '';
     this.emit();
   }
@@ -1219,16 +1246,28 @@ export class Editor {
   private saveText(id: string, text: string): void {
     const el = this.lookup(id);
     if (!el || !hasText(el)) return;
-    this.doc.stopCapturing();
     const rows = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
-    if (rows) text = text.replace(/(?:\r?\n)+$/, '');
-    if ((el.kind === 'text' || rows) && text.trim() === '') {
+    // В сетке пустая строка добавлена явно. У текста из буфера часто бывает лишний перевод строки.
+    this.doc.stopCapturing();
+    if (rows && !this.draftFromGrid) text = text.replace(/(?:\r?\n)+$/, '');
+    if ((el.kind === 'text' || (rows && !this.draftFromGrid)) && text.trim() === '') {
       this.doc.remove([id]);
     } else if (el.text !== text) {
-      // Вставка большого списка расширяет фигуру вниз, сохраняя её верхнюю границу.
       if (rows && !isArrow(el)) {
-        const height = text.split('\n').length * (textStyleOf(el).lineHeight + 8);
-        this.doc.update(id, { text, h: Math.max(el.h, height) });
+        const before = dataRows(rows, el.text);
+        const after = dataRows(rows, text);
+        const h =
+          after.length > before.length
+            ? Math.max(el.h, after.length * (textStyleOf(el).lineHeight + 8))
+            : el.h;
+        const w =
+          columnsOf(after) > columnsOf(before) ? Math.max(el.w, columnsOf(after) * 112) : el.w;
+        if (w === el.w && h === el.h) this.doc.update(id, { text });
+        else {
+          // При добавлении строк и столбцов сохраняем верхний левый угол, включая поворот.
+          const c = toWorld(el, { x: el.x + w / 2, y: el.y + h / 2 });
+          this.doc.update(id, { text, w, h, x: c.x - w / 2, y: c.y - h / 2 });
+        }
       } else this.doc.update(id, { text });
     }
     this.doc.stopCapturing();
