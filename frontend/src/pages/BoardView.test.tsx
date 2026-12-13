@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Follow } from '../collab/follow';
 import { Editor } from '../editor/Editor';
@@ -18,6 +18,34 @@ describe('BoardView text editing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('folds object properties without losing selection and restores panels with Escape', () => {
+    const editor = new Editor();
+    editor.setTool('rectangle');
+    editor.pointerDown({ x: 10, y: 15 });
+    editor.pointerUp();
+    const selection = editor.selection;
+    render(
+      <BoardView editor={editor} userId="user-1" files={new BoardFiles('b1')} header={null} />,
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    const inspector = button('Свернуть настройки — Прямоугольник');
+    fireEvent.click(inspector);
+    expect(screen.queryByRole('textbox', { name: 'Координата X' })).toBeNull();
+    fireEvent.click(inspector);
+    expect(screen.getByRole('textbox', { name: 'Координата X' })).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole('complementary', { name: 'Оформление' })).getByRole('button', {
+        name: 'Линия',
+      }),
+    );
+    expect(button('Толстая')).toBeTruthy();
+    fireEvent.click(button('Скрыть панели'));
+    expect(button('Показать панели')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(editor.selection).toBe(selection);
+    expect(button('Скрыть панели')).toBeTruthy();
   });
 
   it('aligns a selection from the formatting panel and undoes the entire command', () => {
@@ -110,6 +138,9 @@ describe('BoardView text editing', () => {
     expect(editor.camera.zoom).toBeCloseTo(1);
     fireEvent.click(screen.getByRole('button', { name: 'Показать всё' }));
 
+    expect(screen.queryByLabelText('Мини-карта: щелчок переносит сюда вид')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Мини-карта' }));
+    expect(localStorage.getItem('whatever-minimap')).toBe('true');
     expect(screen.getByLabelText('Мини-карта: щелчок переносит сюда вид')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Мини-карта' }));
     expect(screen.queryByLabelText('Мини-карта: щелчок переносит сюда вид')).toBeNull();

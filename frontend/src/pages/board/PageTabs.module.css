@@ -1,12 +1,12 @@
 .bar {
   position: absolute;
-  bottom: 16px;
-  left: 16px;
+  bottom: var(--inset);
+  left: var(--inset);
   display: flex;
   align-items: center;
   gap: 2px;
   /* Справа остаётся место для масштаба и мини-карты. */
-  max-width: calc(100% - 300px);
+  max-width: calc(100% - 288px);
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -52,7 +52,7 @@
 
 .tab {
   max-width: 180px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   overflow: hidden;
   border: 0;
   border-radius: 6px;
@@ -110,4 +110,21 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
+}
+
+@container canvas (max-width:560px) {
+  .bar {
+    max-width: calc(100% - 178px);
+  }
+  .tab {
+    max-width: calc(100cqw - 251px);
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+  .icon {
+    width: 23px;
+  }
+  .menu {
+    max-width: calc(100cqw - 16px);
+  }
 }

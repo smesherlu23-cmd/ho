@@ -1,3 +1,5 @@
+import { Inspector } from './Inspector';
+import { Fragment } from 'react';
 import type { Tool } from '../editor/Editor';
 import type { ArrowStyle } from '../model/types';
 import { ArrowStyleControls } from './ArrowStyleControls';
@@ -13,18 +15,22 @@ interface ToolButtonSpec {
 /** Метка обсуждения. Её ставит и зритель, поэтому кнопка есть и в режиме просмотра. */
 export const COMMENT_TOOL: ToolButtonSpec = { id: 'comment', label: 'Комментарий', key: 'C' };
 
-const TOOLS: readonly ToolButtonSpec[] = [
-  { id: 'select', label: 'Выделение', key: 'V' },
-  { id: 'pen', label: 'Рисование', key: 'P' },
+const SHAPES: readonly ToolButtonSpec[] = [
   { id: 'rectangle', label: 'Прямоугольник', key: 'R' },
   { id: 'rounded', label: 'Скруглённый прямоугольник', key: 'U' },
   { id: 'ellipse', label: 'Эллипс', key: 'O' },
   { id: 'diamond', label: 'Ромб', key: 'D' },
   { id: 'triangle', label: 'Треугольник', key: 'Y' },
-  { id: 'sticky', label: 'Стикер', key: 'S' },
+];
+
+const TOOLS: readonly ToolButtonSpec[] = [
+  { id: 'select', label: 'Выделение', key: 'V' },
+  { id: 'pen', label: 'Рисование', key: 'P' },
+  { id: 'rectangle', label: 'Прямоугольник', key: 'R' },
   { id: 'arrow', label: 'Стрелка', key: 'A' },
   { id: 'line', label: 'Линия', key: 'L' },
   { id: 'text', label: 'Текст', key: 'T' },
+  { id: 'sticky', label: 'Стикер', key: 'S' },
   COMMENT_TOOL,
 ];
 
@@ -48,6 +54,7 @@ export function IconButton({
       aria-label={label}
       aria-pressed={pressed}
       title={`${label} (${shortcut})`}
+      data-tip={`${label} · ${shortcut}`}
       onClick={onClick}
     >
       <ToolIcon name={icon} />
@@ -91,101 +98,111 @@ export function Toolbar({
   onUndo: () => void;
   onRedo: () => void;
 }) {
+  const settings =
+    tool === 'arrow' ? 'Стрелка' : tool === 'line' ? 'Линия' : tool === 'pen' ? 'Рисование' : null;
+  const shape = SHAPES.find((s) => s.id === tool);
   return (
-    <div className={styles.toolbar} role="toolbar" aria-label="Инструменты">
-      {onLayersToggle && (
+    <>
+      <div className={styles.library} role="group" aria-label="Объекты и правки">
         <button
           type="button"
-          className={styles.button}
-          aria-label="Слои"
-          title="Слои"
-          aria-pressed={layersOpen}
-          onClick={onLayersToggle}
+          className={styles.named}
+          aria-pressed={shapesOpen}
+          title="Фигуры и макеты UI/UX"
+          onClick={onShapesToggle}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeLinejoin="round"
-            strokeWidth="1.6"
-            aria-hidden="true"
-          >
-            <path d="M1 6l9-4 9 4-9 4zM1 10l9 4 9-4M1 14l9 4 9-4" />
-          </svg>
+          <ToolIcon name="shapes" />
+          Фигуры
         </button>
+        {onLayersToggle && (
+          <button
+            type="button"
+            className={styles.named}
+            aria-pressed={layersOpen}
+            title="Слои"
+            onClick={onLayersToggle}
+          >
+            <ToolIcon name="layers" />
+            Слои
+          </button>
+        )}
+        <span className={styles.divider} />
+        <IconButton icon="undo" label="Отменить" shortcut="Ctrl+Z" onClick={onUndo} />
+        <IconButton icon="redo" label="Повторить" shortcut="Ctrl+Shift+Z" onClick={onRedo} />
+      </div>
+      <div className={styles.toolbar} role="toolbar" aria-label="Инструменты">
+        {TOOLS.map((spec) => {
+          const t = spec.id === 'rectangle' && shape ? shape : spec;
+          return (
+            <Fragment key={spec.id}>
+              {(t.id === 'text' || t.id === 'comment') && <span className={styles.divider} />}
+              <IconButton
+                icon={t.id}
+                label={t.label}
+                shortcut={t.key}
+                pressed={tool === t.id}
+                onClick={() => onChange(t.id)}
+              />
+              {t.id === 'sticky' && (
+                <button
+                  type="button"
+                  className={styles.button}
+                  aria-label="Картинка или файл"
+                  title="Картинка или файл с диска"
+                  data-tip="Картинка или файл"
+                  onClick={onInsertFile}
+                >
+                  <ToolIcon name="image" />
+                </button>
+              )}
+            </Fragment>
+          );
+        })}
+      </div>
+      {settings && (
+        <Inspector title={settings} label="Настройки инструмента">
+          <div className={styles.options}>
+            {tool === 'pen' && (
+              <label
+                className={styles.switch}
+                title="Набросок от руки превращается в ровную фигуру или стрелку"
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={smartDrawing}
+                  onChange={(e) => onSmartDrawingChange(e.target.checked)}
+                />
+                Умное рисование
+              </label>
+            )}
+            {(tool === 'arrow' || tool === 'line' || (tool === 'pen' && smartDrawing)) && (
+              <label
+                className={styles.switch}
+                title="Привязывать концы к фигурам. Для свободного конца линии или стрелки удерживайте Alt"
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={autoBind}
+                  onChange={(event) => {
+                    onAutoBindChange(event.target.checked);
+                    event.target.blur();
+                  }}
+                />
+                Привязка
+              </label>
+            )}
+            {(tool === 'arrow' || tool === 'line') && (
+              <ArrowStyleControls
+                style={arrowStyle}
+                heads={tool === 'arrow'}
+                onChange={onArrowStyleChange}
+              />
+            )}
+          </div>
+        </Inspector>
       )}
-      {TOOLS.map((t) => (
-        <IconButton
-          key={t.id}
-          icon={t.id}
-          label={t.label}
-          shortcut={t.key}
-          pressed={tool === t.id}
-          onClick={() => onChange(t.id)}
-        />
-      ))}
-      <button
-        type="button"
-        className={styles.button}
-        aria-label="Фигуры"
-        title="Фигуры и макеты UI/UX"
-        aria-pressed={shapesOpen}
-        onClick={onShapesToggle}
-      >
-        <ToolIcon name="shapes" />
-      </button>
-      <button
-        type="button"
-        className={styles.button}
-        aria-label="Картинка или файл"
-        title="Картинка или файл с диска. Их можно и перетащить на доску или вставить: Ctrl+V"
-        onClick={onInsertFile}
-      >
-        <ToolIcon name="image" />
-      </button>
-      {tool === 'pen' && (
-        <label
-          className={styles.switch}
-          title="Набросок от руки превращается в ровную фигуру или стрелку"
-        >
-          <input
-            type="checkbox"
-            role="switch"
-            checked={smartDrawing}
-            onChange={(e) => onSmartDrawingChange(e.target.checked)}
-          />
-          Умное рисование
-        </label>
-      )}
-      {(tool === 'arrow' || tool === 'line' || (tool === 'pen' && smartDrawing)) && (
-        <label
-          className={styles.switch}
-          title="Привязывать концы к фигурам. Для свободного конца линии или стрелки удерживайте Alt"
-        >
-          <input
-            type="checkbox"
-            role="switch"
-            checked={autoBind}
-            onChange={(event) => {
-              onAutoBindChange(event.target.checked);
-              event.target.blur();
-            }}
-          />
-          Привязка
-        </label>
-      )}
-      {(tool === 'arrow' || tool === 'line') && (
-        <ArrowStyleControls
-          style={arrowStyle}
-          heads={tool === 'arrow'}
-          onChange={onArrowStyleChange}
-        />
-      )}
-      <span className={styles.divider} />
-      <IconButton icon="undo" label="Отменить" shortcut="Ctrl+Z" onClick={onUndo} />
-      <IconButton icon="redo" label="Повторить" shortcut="Ctrl+Shift+Z" onClick={onRedo} />
-    </div>
+    </>
   );
 }

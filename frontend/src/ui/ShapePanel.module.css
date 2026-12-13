@@ -1,12 +1,12 @@
 .panel {
   position: absolute;
-  top: 72px;
-  left: 16px;
+  top: var(--rail-top);
+  left: calc(var(--inset) + 62px);
   z-index: 5;
   display: flex;
   flex-direction: column;
-  width: 236px;
-  max-height: calc(100% - 150px);
+  width: 252px;
+  max-height: calc(100% - var(--rail-top) - 72px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-panel);
@@ -16,28 +16,38 @@
 .header {
   display: flex;
   gap: 4px;
-  padding: 8px;
+  padding: 10px;
+  align-items: center;
+  position: relative;
   border-bottom: 1px solid var(--border);
 }
 
 .search {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 7px 8px 7px 30px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg-panel);
+  background: var(--bg-app);
   color: var(--text);
   font: inherit;
 }
 
+.header > svg {
+  position: absolute;
+  left: 18px;
+  width: 16px;
+  pointer-events: none;
+  color: var(--text-muted);
+}
 .search:focus {
   border-color: var(--text-muted);
   outline: none;
 }
 
 .close {
-  width: 30px;
+  width: 28px;
+  height: 30px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -64,7 +74,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
 }
 
@@ -146,4 +156,13 @@
   font-size: 10px;
   letter-spacing: -0.3px;
   line-height: 1.1;
+}
+
+@container canvas (max-width:680px) or (max-height:536px) {
+  .panel {
+    left: var(--inset);
+    top: var(--options-top);
+    max-height: calc(100% - var(--options-top) - 64px);
+    z-index: 7;
+  }
 }

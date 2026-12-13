@@ -7,7 +7,7 @@ import { useDismiss } from './useDismiss';
 import styles from './UserMenu.module.css';
 
 /** Кнопка с именем пользователя и раскрывающимся списком: учётная запись, пользователи, выход. */
-export function UserMenu() {
+export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logOut } = useAuth();
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -30,6 +30,9 @@ export function UserMenu() {
       <button
         type="button"
         className={styles.trigger}
+        data-compact={compact}
+        aria-label={user.name}
+        title={user.name}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => {

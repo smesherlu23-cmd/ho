@@ -22,29 +22,61 @@
 
 /* Холст и всё, что лежит поверх него. Боковая панель стоит рядом и делает его уже. */
 .stage {
+  container: canvas / size;
+  --inset: 16px;
+  --rail-top: calc(var(--inset) + 52px);
+  --options-top: calc(var(--rail-top) + 52px);
+  --bottom-space: 74px;
+  --radius: 12px;
+
   position: relative;
   flex: 1;
   min-width: 0;
   overflow: hidden;
 }
 
-/*
- * Полоса во всю ширину холста, панель в ней по центру. Сама полоса нажатий не ловит: под ней
- * холст. По центру панель ставят поля auto, а не justify-content: если панель шире полосы,
- * поля обнуляются, и она начинается от левого края полосы, а не уходит за него.
- */
+.stage[data-map='true'] {
+  --bottom-space: 222px;
+}
+@container canvas (max-height:536px) and (min-width:720px) {
+  .stage > * {
+    --options-top: var(--rail-top);
+  }
+}
+@container canvas (max-height:480px) and (min-width:720px) {
+  .stage[data-map='true'] > * {
+    --bottom-space: 64px;
+  }
+  .stage[data-map='true'] .navigator {
+    z-index: 6;
+  }
+  .stage[data-map='true'] .navigator canvas {
+    position: absolute;
+    bottom: 0;
+    right: calc(100% + 66px);
+  }
+}
 .toolbar {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  left: 16px;
+  inset: 0;
+  pointer-events: none;
+}
+.banner {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  right: var(--inset);
   display: flex;
   pointer-events: none;
 }
-
-.toolbar > * {
+.banner > * {
   margin-inline: auto;
   pointer-events: auto;
+}
+@media (max-width: 720px), (max-height: 560px) {
+  .stage {
+    --inset: 8px;
+  }
 }
 
 /* Панель зрителя: менять доску нельзя, а обсуждать можно. */
@@ -132,8 +164,8 @@
 /* Мини-карта и масштаб в правом нижнем углу. */
 .navigator {
   position: absolute;
-  right: 16px;
-  bottom: 16px;
+  right: var(--inset);
+  bottom: var(--inset);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -262,4 +294,166 @@
 
 .boardName {
   font-weight: 600;
+}
+.focus {
+  position: absolute;
+  right: calc(var(--inset) + 210px);
+  bottom: var(--inset);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.focus:hover {
+  background: var(--bg-hover);
+}
+.stage[data-focus='true'] .focus {
+  right: var(--inset);
+}
+.stage[data-focus='true'] > :is([data-chrome], aside, nav, .navigator) {
+  display: none;
+}
+@container canvas (max-width:680px) {
+  .stage[data-library='true'] > aside[aria-label='Оформление'],
+  .stage[data-library='true'] aside[aria-label='Настройки инструмента'] {
+    display: none;
+  }
+  .notices {
+    top: var(--options-top);
+    z-index: 8;
+  }
+}
+@container canvas (max-width:560px) {
+  .focus {
+    right: var(--inset);
+    bottom: auto;
+    top: var(--inset);
+    width: 38px;
+    height: 44px;
+  }
+  .stage:not([data-focus='true']) .toolbar > [role='group'] {
+    left: var(--inset);
+    transform: none;
+  }
+}
+
+.header[data-workspace='true'] {
+  flex: none;
+  height: 54px;
+  gap: 8px;
+  padding: 0 18px;
+}
+.header[data-workspace='true'] .logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+  margin-right: 8px;
+  font-size: 15px;
+  letter-spacing: -0.4px;
+}
+.logo svg {
+  width: 17px;
+  color: var(--text-muted);
+}
+.logo:hover svg {
+  color: var(--text);
+}
+.header[data-workspace='true'] .title {
+  field-sizing: content;
+  min-width: 60px;
+  max-width: min(26vw, 390px);
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+.separator {
+  flex: none;
+  height: 21px;
+  width: 1px;
+  margin: 0 5px;
+  background: var(--border);
+}
+.header[data-workspace='true'] .status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.header[data-workspace='true'] .status::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.header[data-workspace='true'] .status[data-status='connected']::before {
+  background: var(--online);
+}
+.header[data-workspace='true'] .status[data-status='disconnected'] {
+  white-space: normal;
+  max-width: 220px;
+  line-height: 1.2;
+}
+@media (max-width: 1400px) {
+  .header[data-workspace='true'] .status:not([data-status='disconnected']) {
+    width: 8px;
+    overflow: hidden;
+    font-size: 0;
+  }
+}
+@media (max-width: 720px) {
+  .header[data-workspace='true'] {
+    height: 48px;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .header[data-workspace='true'] .logo {
+    padding: 0 4px;
+    margin: 0;
+    border: none;
+  }
+  .header[data-workspace='true'] .logo span,
+  .header[data-workspace='true'] .separator {
+    display: none;
+  }
+  .header[data-workspace='true'] .title {
+    min-width: 36px;
+    max-width: 42vw;
+    font-size: 13px;
+  }
+  .header[data-workspace='true'] .badge {
+    padding: 2px 4px;
+    font-size: 10px;
+  }
+  .main {
+    position: relative;
+  }
+  .header[data-workspace='true'] .status[data-status='disconnected'] {
+    max-width: 58px;
+    font-size: 11px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@container canvas (max-width:355px) {
+  .stage .toolbar > [role='group'] {
+    gap: 0;
+    padding: 2px;
+  }
+  .stage .toolbar > [role='group'] button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .focus {
+    width: 34px;
+    height: 40px;
+  }
 }

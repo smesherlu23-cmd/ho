@@ -355,6 +355,7 @@ test('shapes are copied with Ctrl+C and pasted with Ctrl+V, onto another board t
     .getByRole('group', { name: 'Заливка' })
     .getByRole('button', { name: 'Синий' })
     .click();
+  await panel.getByRole('button', { name: 'Линия', exact: true }).click();
   await panel.getByRole('button', { name: 'Штрихпунктирная' }).click();
   await expect
     .poll(async () => (await serverContent(alice, second))[0])
@@ -524,4 +525,51 @@ test('two editors save different table cells from the same draft', async ({ brow
   await expect(alice.getByRole('textbox', { name: 'B2', exact: true })).toHaveValue(
     'Вторая правка',
   );
+});
+
+test('workspace keeps tools in place and leaves room for the minimap and mobile actions', async ({
+  browser,
+}) => {
+  const page = await openAs(browser, 'alice');
+  const board = await newBoard(page, 'Рабочее пространство');
+  await openBoard(page, board);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const rail = page.getByRole('toolbar', { name: 'Инструменты' });
+  const before = await rail.boundingBox();
+  await button('Стрелка').click();
+  await expect(page.getByRole('switch', { name: 'Привязка' })).toBeVisible();
+  expect(await rail.boundingBox()).toEqual(before);
+  for (const name of ['Начало стрелки', 'Конец стрелки']) {
+    const trigger = page.getByRole('button', { name: new RegExp('^' + name) });
+    await trigger.click();
+    const options = page.getByRole('group', { name, exact: true });
+    await expect(options.getByRole('button').last()).toBeInViewport({ ratio: 1 });
+    await trigger.click();
+  }
+  await page.keyboard.press('Escape');
+  await drawRectangle(page, SHAPE);
+  await button('Мини-карта').click();
+  const map = page.getByLabel('Мини-карта: щелчок переносит сюда вид');
+  const inspector = page.getByRole('complementary', { name: 'Оформление' });
+  const box = await inspector.boundingBox();
+  const mini = await map.boundingBox();
+  if (!box || !mini) throw new Error('Панели не видны');
+  expect(box.y + box.height).toBeLessThan(mini.y);
+  await button('Скрыть панели').click();
+  await expect(rail).toBeHidden();
+  await expect(inspector).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(rail).toBeVisible();
+  await expect(inspector).toBeVisible();
+  await button('Мини-карта').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(button('Комментарий')).toBeInViewport();
+  await button('Действия с доской').click();
+  await expect(button('Экспорт')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await button('Фигуры').click();
+  const library = page.getByRole('complementary', { name: 'Фигуры' });
+  await library.getByRole('button', { name: 'Эллипс' }).click();
+  await expect(library).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

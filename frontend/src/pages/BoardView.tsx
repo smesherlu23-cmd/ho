@@ -1,5 +1,8 @@
+import { compactWorkspace } from '../ui/Inspector';
+import { shapeSpec } from '../model/shapes';
+import { ToolIcon } from '../ui/ToolIcon';
 import { LayersPanel } from '../ui/LayersPanel';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState, useEffect } from 'react';
 import { ZOOM_STEP } from '../canvas/camera';
 import { Board } from '../canvas/Board';
 import { Minimap } from '../canvas/Minimap';
@@ -22,6 +25,16 @@ import { PageTabs } from './board/PageTabs';
 import { useFileInsert } from './board/useFileInsert';
 import { useLeader } from './board/useFollow';
 import styles from './pages.module.css';
+
+function selectionTitle(editor: Editor) {
+  const group = editor.selectedGroup;
+  if (group) return group.name ?? 'Группа';
+  const shape = editor.singleSelected();
+  if (!shape) return 'Выбрано · ' + String(editor.selection.size);
+  if (shape.layerName) return shape.layerName;
+  if (shape.kind === 'arrow') return 'Связь';
+  return shape.kind === 'path' ? 'Штрих' : shapeSpec(shape.kind).label;
+}
 
 /**
  * Холст с панелью инструментов. Шапку страницы целиком передаёт родитель, как и слой поверх
@@ -60,13 +73,43 @@ export function BoardView({
   const [menuAt, setMenuAt] = useState<Point | null>(null);
   const { insert, uploading, error, dismissError } = useFileInsert(editor, files);
   const picker = useRef<HTMLInputElement>(null);
-  const [minimap, setMinimap] = useStoredFlag(storageKeys.minimap, true);
+  const [minimap, setMinimap] = useStoredFlag(storageKeys.minimap, false);
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    const showPanels = (e: KeyboardEvent) => {
+      if (
+        e.key !== 'Escape' ||
+        e.defaultPrevented ||
+        editor.editingId ||
+        document.querySelector('dialog[open]')
+      )
+        return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input,textarea,[contenteditable=true],[role=menu]')
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFocus(false);
+    };
+    window.addEventListener('keydown', showPanels, true);
+    return () => window.removeEventListener('keydown', showPanels, true);
+  }, [focus, editor]);
+  const toolsHidden = focus && !banner;
   const leader = useLeader(follow);
   return (
     <div className={styles.app}>
       {header}
       <main className={styles.main}>
-        <div className={styles.stage} onPointerDownCapture={() => follow?.stop()}>
+        <div
+          className={styles.stage}
+          data-map={minimap}
+          data-focus={toolsHidden}
+          data-library={!state.readOnly && (shapesOpen || layersOpen)}
+          onPointerDownCapture={() => follow?.stop()}
+        >
           <Board
             editor={editor}
             boardId={files.boardId}
@@ -87,7 +130,7 @@ export function BoardView({
           {state.editingId && (
             <TextEditor key={state.editingId} editor={editor} id={state.editingId} />
           )}
-          <div className={styles.toolbar}>
+          <div className={banner || state.readOnly ? styles.banner : styles.toolbar} data-chrome="">
             {banner ??
               (state.readOnly ? (
                 <div className={styles.viewerBar}>
@@ -163,7 +206,10 @@ export function BoardView({
           {shapesOpen && !state.readOnly && (
             <ShapePanel
               tool={state.tool}
-              onPick={(tool, preset) => editor.setTool(tool, preset)}
+              onPick={(tool, preset) => {
+                editor.setTool(tool, preset);
+                if (compactWorkspace()) setShapesOpen(false);
+              }}
               onClose={() => setShapesOpen(false)}
             />
           )}
@@ -172,6 +218,7 @@ export function BoardView({
               state.arrangeableCount >= 2 ||
               state.rotation !== null) && (
               <StylePanel
+                title={selectionTitle(editor)}
                 key={userId}
                 userId={userId}
                 style={state.selectionStyle ?? {}}
@@ -215,6 +262,18 @@ export function BoardView({
                 setMenuAt(null);
               }}
             />
+          )}
+          {!banner && (
+            <button
+              type="button"
+              className={styles.focus}
+              title={toolsHidden ? 'Показать панели (Esc)' : 'Скрыть панели'}
+              aria-label={toolsHidden ? 'Показать панели' : 'Скрыть панели'}
+              aria-pressed={toolsHidden}
+              onClick={() => setFocus(!focus)}
+            >
+              <ToolIcon name="focus" />
+            </button>
           )}
           <PageTabs editor={editor} pageId={state.pageId} readOnly={state.readOnly} />
           <div className={styles.navigator}>

@@ -106,3 +106,14 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.trigger[data-compact='true'] {
+  padding: 2px;
+  border-color: transparent;
+}
+.trigger[data-compact='true'] .name {
+  display: none;
+}
+.trigger[data-compact='true'] .avatar {
+  width: 30px;
+  height: 30px;
+}

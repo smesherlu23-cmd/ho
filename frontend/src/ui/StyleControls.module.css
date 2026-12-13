@@ -1,8 +1,8 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 11px 14px;
 }
 
 .section + .section {
@@ -29,6 +29,8 @@
 }
 
 .swatches {
+  width: 100%;
+  justify-content: space-between;
   display: grid;
   grid-template-columns: repeat(9, 20px);
   gap: 4px;
@@ -199,4 +201,31 @@
   background: var(--bg-panel);
   color: inherit;
   font: inherit;
+}
+
+.title button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font: inherit;
+  color: var(--selection);
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.title button:hover {
+  color: var(--text);
+}
+.title button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+.title button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.rows[hidden] {
+  display: none;
 }

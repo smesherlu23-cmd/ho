@@ -1,3 +1,4 @@
+import { ToolIcon } from './ToolIcon';
 import { useState, useSyncExternalStore } from 'react';
 import type { Editor } from '../editor/Editor';
 import { layerLabel } from '../model/layers';
@@ -86,6 +87,7 @@ export function LayersPanel({ editor, onClose }: { editor: Editor; onClose: () =
   return (
     <aside className={[panel.panel, styles.panel].join(' ')} aria-label="Слои">
       <div className={panel.header}>
+        <ToolIcon name="search" />
         <input
           className={panel.search}
           type="search"

@@ -1,3 +1,4 @@
+import { ToolIcon } from './ToolIcon';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { HEAD_NAMES } from '../canvas/arrowHeads';
 import {
@@ -142,6 +143,7 @@ export function HeadPicker({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
+        <span>{side === 'start' ? 'Начало' : 'Конец'}</span>
         <HeadIcon head={value ?? 'none'} side={side} />
       </button>
       {open && (
@@ -271,11 +273,28 @@ function OwnColor({
 }
 
 /** Подписанная часть панели «Оформление». */
-export function StyleSection({ title, children }: { title: string; children: ReactNode }) {
+export function StyleSection({
+  title,
+  children,
+  folded = false,
+}: {
+  title: string;
+  children: ReactNode;
+  folded?: boolean;
+}) {
+  const [expanded, setOpen] = useState<boolean>();
+  const open = expanded ?? !folded;
   return (
     <section className={styles.section} aria-label={title}>
-      <h3 className={styles.title}>{title}</h3>
-      <div className={styles.rows}>{children}</div>
+      <h3 className={styles.title}>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {title}
+          <ToolIcon name="chevron" />
+        </button>
+      </h3>
+      <div className={styles.rows} hidden={!open}>
+        {children}
+      </div>
     </section>
   );
 }

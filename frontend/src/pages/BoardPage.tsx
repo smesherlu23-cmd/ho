@@ -11,7 +11,8 @@ import type { CommentsState } from '../comments/store';
 import { isOpen } from '../comments/threads';
 import { useNotificationStore } from '../notifications/context';
 import { boardPath, navigate } from '../router';
-import controls from '../ui/controls.module.css';
+import { ToolIcon } from '../ui/ToolIcon';
+import { BoardActions } from './board/BoardActions';
 import { useDocumentTitle } from '../ui/useDocumentTitle';
 import { useSnapshot } from '../ui/useSnapshot';
 import { versionPhrase } from '../versions/preview';
@@ -180,30 +181,27 @@ export function BoardPage({
         }
         header={
           <AppHeader
+            workspace
             actions={
-              <>
+              <BoardActions>
                 <Participants
                   editor={session.editor}
                   presence={session.presence}
                   follow={session.follow}
                 />
                 {board.info?.is_template && (
-                  <button
-                    type="button"
-                    className={controls.primary}
-                    onClick={() => setCopying(true)}
-                  >
+                  <button type="button" data-template="" onClick={() => setCopying(true)}>
                     Создать доску по шаблону
                   </button>
                 )}
                 <button
                   type="button"
-                  className={controls.secondary}
                   aria-pressed={discussion.open}
                   title="Вопросы и замечания к схеме"
                   onClick={discussion.toggle}
                 >
-                  Обсуждения
+                  <ToolIcon name="comment" />
+                  <span>Обсуждения</span>
                   {discussion.openCount > 0 && (
                     <span className={styles.counter}>{discussion.openCount}</span>
                   )}
@@ -211,34 +209,35 @@ export function BoardPage({
                 {editable && (
                   <button
                     type="button"
-                    className={controls.secondary}
                     aria-pressed={historyOpen}
                     title="Версии доски: посмотреть и восстановить"
                     onClick={historyOpen ? closeHistory : openHistory}
                   >
-                    История
+                    <ToolIcon name="history" />
+                    <span>История</span>
                   </button>
                 )}
                 <button
                   type="button"
-                  className={controls.secondary}
                   title="Сохранить страницу или выделенное картинкой PNG"
                   onClick={() => setExporting(true)}
                 >
-                  Экспорт
+                  <ToolIcon name="export" />
+                  <span>Экспорт</span>
                 </button>
                 {manages && (
                   <button
                     type="button"
-                    className={controls.secondary}
+                    data-primary=""
                     disabled={status !== 'connected'}
                     title={status === 'connected' ? undefined : 'Доступ меняется только при связи'}
                     onClick={() => setSharing(true)}
                   >
-                    Поделиться
+                    <ToolIcon name="share" />
+                    <span>Поделиться</span>
                   </button>
                 )}
-              </>
+              </BoardActions>
             }
           >
             {board.info && (
@@ -255,7 +254,7 @@ export function BoardPage({
                 Шаблон
               </span>
             )}
-            <span className={styles.status} data-status={status}>
+            <span className={styles.status} data-status={status} title={STATUS_TEXT[status]}>
               {STATUS_TEXT[status]}
             </span>
           </AppHeader>

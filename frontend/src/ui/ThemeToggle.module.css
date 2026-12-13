@@ -14,3 +14,7 @@
 .toggle:hover {
   background: var(--bg-hover);
 }
+[data-workspace='true'] .toggle {
+  border: none;
+  color: var(--selection);
+}

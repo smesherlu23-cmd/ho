@@ -1,3 +1,4 @@
+import { Inspector } from './Inspector';
 import { GeometryControls } from './GeometryControls';
 import type { ComponentProps } from 'react';
 import type { Arrangement, ArrangementOptions } from '../editor/arrangement';
@@ -67,6 +68,7 @@ function toggleState(value: boolean | null | undefined): 'true' | 'false' | 'mix
  * только то, что есть у выделенных элементов; если у них значение разное, ничего не отмечено.
  */
 export function StylePanel({
+  title,
   style,
   onChange,
   userId,
@@ -76,6 +78,7 @@ export function StylePanel({
   binding,
   onDetach,
 }: {
+  title?: string;
   geometry?: ComponentProps<typeof GeometryControls>;
   style: MixedStyle;
   rotation?: { degrees: number; onChange: (degrees: number) => void };
@@ -97,7 +100,7 @@ export function StylePanel({
   const hasLine = style.strokeStyle !== undefined || style.strokeWidth !== undefined;
   const palette = useSavedColors(userId);
   return (
-    <aside className={styles.panel} aria-label="Оформление">
+    <Inspector label="Оформление" title={title ?? 'Оформление'}>
       {geometry && <GeometryControls {...geometry} />}
       {style.stripedRows !== undefined && (
         <StyleSection title="Оформление строк">
@@ -243,7 +246,7 @@ export function StylePanel({
         </StyleSection>
       )}
       {hasLine && (
-        <StyleSection title="Линия">
+        <StyleSection title="Линия" folded={!!title && !binding}>
           {style.strokeStyle !== undefined && (
             <StrokeStylePicker
               value={style.strokeStyle}
@@ -274,7 +277,7 @@ export function StylePanel({
         </StyleSection>
       )}
       {style.fontSize !== undefined && (
-        <StyleSection title="Текст">
+        <StyleSection title="Текст" folded={!!title && title !== 'Текст'}>
           <select
             className={controls.select}
             aria-label="Шрифт"
@@ -345,6 +348,6 @@ export function StylePanel({
           />
         </StyleSection>
       )}
-    </aside>
+    </Inspector>
   );
 }

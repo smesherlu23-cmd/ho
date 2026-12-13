@@ -1,3 +1,4 @@
+import { ToolIcon } from './ToolIcon';
 import { useState } from 'react';
 import type { ShapePreset, Tool } from '../editor/Editor';
 import styles from './ShapePanel.module.css';
@@ -39,6 +40,7 @@ export function ShapePanel({
   return (
     <aside className={styles.panel} aria-label="Фигуры">
       <header className={styles.header}>
+        <ToolIcon name="search" />
         <input
           className={styles.search}
           type="search"
