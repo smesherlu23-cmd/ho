@@ -1,3 +1,4 @@
+import { whatever } from './whatever';
 import type { ElementSource } from '../model/document';
 import { TemplateBuilder } from './builder';
 import { encodeBoard, previewPage } from './content';
@@ -177,6 +178,12 @@ function riskMap(t: TemplateBuilder): void {
 }
 
 export const BUILTIN_TEMPLATES: readonly BuiltinTemplate[] = [
+  {
+    id: 'whatever',
+    name: 'Архитектура Whatever',
+    description: 'Развёртывание, обмен данными, синхронизация и восстановление.',
+    build: whatever,
+  },
   {
     id: 'c4',
     name: 'Архитектура C4',
