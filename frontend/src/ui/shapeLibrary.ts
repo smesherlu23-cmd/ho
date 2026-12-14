@@ -30,6 +30,10 @@ const item = (kind: ToolKind, label: string, preset?: ShapePreset, id: string = 
  * Остальные виды фигур каталога (UML, ER, BPMN, контейнеры) на панель не выводятся, но доски
  * и шаблоны, где они уже есть, показываются как прежде.
  */
+const available = technologyKinds.flatMap((kind) => {
+  const entry = technology[kind];
+  return 'archived' in entry ? [] : [{ kind, ...entry }];
+});
 export const SHAPE_LIBRARY: readonly LibraryGroup[] = [
   {
     title: 'Основные',
@@ -70,13 +74,13 @@ export const SHAPE_LIBRARY: readonly LibraryGroup[] = [
       item('rounded', 'Контейнер C4', { text: 'Сервис\n[Технология]' }, 'c4-container'),
     ],
   },
-  ...Array.from(new Set(technologyKinds.map((kind) => technology[kind].group)), (title) => ({
+  ...Array.from(new Set(available.map((entry) => entry.group)), (title) => ({
     title,
-    items: technologyKinds
-      .filter((kind) => technology[kind].group === title)
-      .map((kind) => ({
-        ...item(kind, technology[kind].label),
-        keywords: title + ' ' + technology[kind].keywords,
+    items: available
+      .filter((entry) => entry.group === title)
+      .map(({ kind, label, keywords }) => ({
+        ...item(kind, label),
+        keywords: title + ' ' + keywords,
       })),
   })),
 ];
