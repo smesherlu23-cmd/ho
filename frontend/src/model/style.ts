@@ -19,6 +19,7 @@ import {
 
 /** Свойства, которые меняют на панели «Оформление». */
 export interface StyleProps {
+  tableBorders: boolean;
   tableHeader: boolean;
   stripedRows: boolean;
   rowDividers: boolean;
@@ -41,6 +42,7 @@ export interface StyleProps {
 export type StyleKey = keyof StyleProps;
 
 export const STYLE_KEYS: readonly StyleKey[] = [
+  'tableBorders',
   'tableHeader',
   'stripedRows',
   'rowDividers',
@@ -113,7 +115,7 @@ function shapeLine(el: ShapeElement): LineStyle | null {
     return { strokeStyle: el.strokeStyle ?? 'solid', strokeWidth: el.strokeWidth ?? PATH_WIDTH };
   }
   const spec = shapeSpec(el.kind);
-  if (spec.stroke === 'none') return null;
+  if (spec.stroke === 'none' || (spec.rows === 'table' && el.tableBorders === false)) return null;
   return {
     strokeStyle: el.strokeStyle ?? (spec.dashed ? 'dashed' : 'solid'),
     strokeWidth: el.strokeWidth ?? (spec.stroke === 'bold' ? BOLD_LINE_WIDTH : LINE_WIDTH),
@@ -151,8 +153,10 @@ export function styleOf(el: BoardElement): Partial<StyleProps> {
   };
   if (spec.rows) {
     style.stripedRows = el.stripedRows ?? false;
-    if (spec.rows === 'table') style.tableHeader = el.tableHeader ?? false;
-    else style.rowDividers = el.rowDividers ?? false;
+    if (spec.rows === 'table') {
+      style.tableBorders = el.tableBorders ?? true;
+      style.tableHeader = el.tableHeader ?? false;
+    } else style.rowDividers = el.rowDividers ?? false;
   }
   const checked = spec.initial?.checked;
   if (checked !== undefined) style.checked = el.checked ?? checked;

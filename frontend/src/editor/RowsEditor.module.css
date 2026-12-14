@@ -37,6 +37,16 @@
 .header strong {
   font-size: 15px;
 }
+.borders {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.borders input {
+  margin: 0;
+  accent-color: var(--selection);
+}
 .tabs {
   padding: 3px;
   border-radius: 7px;

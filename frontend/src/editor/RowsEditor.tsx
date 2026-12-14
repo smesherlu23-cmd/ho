@@ -86,6 +86,7 @@ export function RowsEditor({
   const [focus, setFocus] = useState(editor.editingCell);
   const [fresh, setFresh] = useState(editor.editingNewRows);
   const table = mode === 'table';
+  const [borders, setBorders] = useState(element.tableBorders ?? true);
   const columns = grid ? columnsOf(grid) : 1;
   const position = worldToScreen(editor.camera, center(element));
   const plain = grid === null;
@@ -124,14 +125,14 @@ export function RowsEditor({
     setFocus({ ...cell });
   }
   function apply(rows: string[][], cell: Cell) {
-    update(gridText(rows), true);
+    update(gridText(rows, mode), true);
     show(rows, cell);
   }
   function change(axis: Axis, op: Operation) {
     if (!grid) return;
     const result = changeGrid(grid, at, axis, op);
     if (editor.tableDraft && result.rows !== grid) {
-      fitDraft(editor.tableDraft, gridText(grid));
+      fitDraft(editor.tableDraft, gridText(grid, mode));
       changeAxis(editor.tableDraft, axis, axis === 'row' ? at.row : at.col, op);
     }
     apply(result.rows, result.at);
@@ -142,7 +143,7 @@ export function RowsEditor({
       i === cell.row ? line.map((old, j) => (j === cell.col ? value : old)) : line,
     );
     setGrid(next);
-    update(gridText(next), true);
+    update(gridText(next, mode), true);
   }
   function navigate(event: KeyboardEvent<HTMLInputElement>, cell: Cell) {
     if (!grid || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey)
@@ -211,6 +212,20 @@ export function RowsEditor({
     >
       <header className={styles.header}>
         <strong>{title}</strong>
+        {table && editor.editingNewRows && (
+          <label className={styles.borders}>
+            <input
+              type="checkbox"
+              checked={borders}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setBorders(enabled);
+                editor.setStyle({ tableBorders: enabled });
+              }}
+            />
+            Границы ячеек
+          </label>
+        )}
         <div className={styles.tabs}>
           <button
             type="button"
@@ -295,7 +310,10 @@ export function RowsEditor({
                               if (
                                 !value.includes('\n') &&
                                 !value.includes('\r') &&
-                                !(table && /[|\t]/.test(value))
+                                !(
+                                  table &&
+                                  (value.includes('\t') || (columns > 1 && value.includes('|')))
+                                )
                               )
                                 return;
                               e.preventDefault();

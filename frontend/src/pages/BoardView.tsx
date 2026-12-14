@@ -264,6 +264,7 @@ export function BoardView({
             <TextDefaults size={textSize} save={saveSize} />
           )}
           {!state.readOnly &&
+            !editor.editingNewRows &&
             (state.selectionStyle !== null ||
               state.arrangeableCount >= 2 ||
               state.rotation !== null) && (

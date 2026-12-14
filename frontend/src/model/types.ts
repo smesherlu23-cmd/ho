@@ -260,6 +260,7 @@ export interface ShapeElement extends TextFormat, LineFormat, Layer {
   /** Выбранное состояние элемента макета. */
   checked?: boolean;
   /** Оформление строк списков и таблиц. */
+  tableBorders?: boolean;
   tableHeader?: boolean;
   stripedRows?: boolean;
   rowDividers?: boolean;

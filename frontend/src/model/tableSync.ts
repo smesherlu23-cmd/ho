@@ -1,6 +1,6 @@
 import type * as Y from 'yjs';
 import { newId } from './ids';
-import { columnsOf, tableCells } from './uiRows';
+import { columnsOf, dataRows, rowText } from './uiRows';
 
 // Старым таблицам не нужна миграция. Индексы исходного текста дают одинаковые
 // ключи на всех клиентах, даже если первую правку сделали одновременно офлайн.
@@ -11,6 +11,7 @@ interface Entry {
   pos: number;
 }
 export interface TableDraft {
+  mode: 'check' | 'table';
   original: string[][];
   initial: Record<Axis, Entry[]>;
   row: Entry[];
@@ -32,6 +33,11 @@ function readAxis(map: Fields, axis: Axis, size: number) {
     .sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1));
 }
 
+// Каждый пункт чек-листа хранится как одна ячейка, в том числе со знаками | и табуляцией.
+function rowMode(map: Fields) {
+  return map.get('kind') === 'uiChecklist' ? 'check' : 'table';
+}
+
 function originalText(map: Fields) {
   const base = map.get('tableBase');
   const text = map.get('text');
@@ -49,7 +55,8 @@ const cell = (r: string, c: string) => `cell:${r}:${c}`;
 
 export function tableText(map: Fields, text: string): string {
   if (!map.has('tableBase')) return text;
-  const base = tableCells(originalText(map));
+  const mode = rowMode(map);
+  const base = dataRows(mode, originalText(map));
   const { row, column } = axes(map, base);
   // Некорректные данные не должны превращать разреженную таблицу в гигантский массив.
   if (
@@ -58,29 +65,32 @@ export function tableText(map: Fields, text: string): string {
     row.length * column.length > Math.max(1000000, text.length * 2)
   )
     return text;
-  const current = tableCells(text);
+  const current = dataRows(mode, text);
   let matches = current.length === row.length && columnsOf(current) === column.length;
   const result = row
     .map((r, i) =>
-      column
-        .map((c, j) => {
+      rowText(
+        column.map((c, j) => {
           const value = map.get(cell(r.id, c.id));
           const actual =
             typeof value === 'string' ? value : (base[Number(r.id)]?.[Number(c.id)] ?? '');
           if (actual !== (current[i]?.[j] ?? '')) matches = false;
           return actual;
-        })
-        .join('\t'),
+        }),
+        mode,
+      ),
     )
     .join('\n');
   return matches ? text : result;
 }
 
 export function startTable(map: Fields, text: string): TableDraft {
-  const initial = axes(map, tableCells(originalText(map)));
+  const mode = rowMode(map);
+  const initial = axes(map, dataRows(mode, originalText(map)));
   return {
     initial,
-    original: tableCells(text),
+    mode,
+    original: dataRows(mode, text),
     row: initial.row.slice(),
     column: initial.column.slice(),
   };
@@ -118,7 +128,7 @@ function fit(entries: Entry[], size: number) {
 }
 
 export function fitDraft(draft: TableDraft, text: string) {
-  const grid = tableCells(text);
+  const grid = dataRows(draft.mode, text);
   fit(draft.row, grid.length);
   fit(draft.column, columnsOf(grid));
 }
@@ -126,7 +136,7 @@ export function fitDraft(draft: TableDraft, text: string) {
 /** Меняем только затронутые поля относительно снимка при открытии редактора.
  * text — совместимая копия для прежних клиентов, при чтении приоритет у ячеек. */
 export function writeTable(map: Fields, draft: TableDraft, text: string) {
-  const next = tableCells(text);
+  const next = dataRows(draft.mode, text);
   fit(draft.row, next.length);
   fit(draft.column, columnsOf(next));
 

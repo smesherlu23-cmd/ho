@@ -250,8 +250,8 @@ export function Board({
     };
     /**
      * Ctrl+V: элементы доски из буфера обмена, а если там файлы (например, снимок экрана) —
-     * они встают под указатель, а если он не над холстом — в середину окна. Если в буфере
-     * ни того ни другого, вставляется скопированное в этой вкладке, как пунктом меню.
+     * они встают под указатель, а если он не над холстом — в середину окна. Локальный буфер
+     * доступен через меню. Обычный текст не должен вставлять старые фигуры.
      */
     const onPaste = (e: ClipboardEvent) => {
       if (notForBoard(e)) return;
@@ -265,7 +265,7 @@ export function Board({
       if (boardId === undefined) return;
       const data = e.clipboardData?.getData(CLIPBOARD_TYPE);
       const elements = data ? decodeClipboard(data, boardId) : null;
-      if (editor.paste(elements ? { elements } : {})) e.preventDefault();
+      if (elements && editor.paste({ elements })) e.preventDefault();
     };
 
     const releaseSpace = () => {

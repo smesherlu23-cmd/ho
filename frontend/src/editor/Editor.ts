@@ -1,3 +1,4 @@
+import { movePatch, previewMove } from './move';
 import { growTextBox } from './textBox';
 import { FONT_SIZE } from '../model/textLayout';
 import { guideTargets, smartSnap, type Guide } from './guides';
@@ -164,6 +165,8 @@ type Interaction =
       bounds: Bounds;
       targets: ReturnType<typeof guideTargets>;
       applied: Point;
+      deferred?: ReadonlySet<string>;
+      preview?: ElementSource;
       moved: boolean;
       shiftClick: boolean;
       deselectOnClick?: string;
@@ -237,8 +240,8 @@ export class Editor {
   private draftFromGrid = false;
   tableDraft?: TableDraft;
   private initialText = '';
-  /** До завершения ввода новый текст виден только автору. Пустая рамка не попадает в Yjs. */
-  private pendingText?: ShapeElement;
+  /** Текст, таблицы и списки до завершения первого ввода видны только автору. */
+  private pendingShape?: ShapeElement;
   editingCell: Cell = { row: 0, col: 0 };
   editingNewRows = false;
   marquee: Bounds | null = null;
@@ -299,8 +302,7 @@ export class Editor {
       }
       // Фигуру удалил другой участник, пока здесь шёл ввод: сохранять текст некуда.
       if (this.editingId && !this.eligible(this.editingId)) {
-        this.editingId = null;
-        this.draftText = '';
+        this.clearDraft();
       }
       this.emit();
     });
@@ -308,6 +310,8 @@ export class Editor {
 
   /** Элементы открытой страницы. */
   get page(): ElementSource {
+    if (this.interaction.type === 'move' && this.interaction.preview)
+      return this.interaction.preview;
     return visiblePage(this.doc.page(this.pageId));
   }
 
@@ -447,11 +451,11 @@ export class Editor {
     ids: readonly string[],
     patch: { layerName?: string; locked?: boolean; hidden?: boolean },
   ) {
+    const items = ids.map(this.lookup);
     this.mutate(() => {
-      for (const id of ids) {
-        const el = this.lookup(id);
+      for (const el of items) {
         if (!el || (el.locked && patch.layerName !== undefined)) continue;
-        this.doc.update(id, patch);
+        this.doc.update(el.id, patch);
       }
     });
   }
@@ -539,21 +543,21 @@ export class Editor {
   }
 
   readonly lookup = (id: string) =>
-    this.pendingText?.id === id ? this.pendingText : this.page.get(id);
+    this.pendingShape?.id === id ? this.pendingShape : this.page.get(id);
 
   private updateShape(id: string, patch: Partial<ShapeElement>) {
-    if (this.pendingText?.id !== id) {
+    if (this.pendingShape?.id !== id) {
       this.doc.update(id, patch);
       return;
     }
-    this.pendingText = { ...this.pendingText, ...patch };
+    this.pendingShape = { ...this.pendingShape, ...patch };
     this.selectionStyleCache = null;
     this.emit();
   }
 
-  private discardPendingText() {
-    if (!this.pendingText) return;
-    this.pendingText = undefined;
+  private discardPendingShape() {
+    if (!this.pendingShape) return;
+    this.pendingShape = undefined;
     this.selection = new Set();
   }
 
@@ -575,13 +579,12 @@ export class Editor {
     this.readOnly = readOnly;
     if (readOnly) {
       this.doc.stopCapturing();
-      this.discardPendingText();
+      this.discardPendingShape();
       this.interaction = { type: 'none' };
       this.stroke = null;
       this.guides = [];
       this.marquee = null;
-      this.editingId = null;
-      this.draftText = '';
+      this.clearDraft();
       this.tool = 'select';
     }
     this.emit();
@@ -628,7 +631,8 @@ export class Editor {
   }
 
   private selectionFormatting() {
-    const elements = this.page.list();
+    // Предпросмотр переноса меняет только координаты.
+    const elements = this.doc.page(this.pageId).list();
     const cached = this.selectionStyleCache;
     if (cached?.selection === this.selection && cached.elements === elements) return cached;
     const selected = this.selectedElements();
@@ -1102,7 +1106,7 @@ export class Editor {
       // Прозрачные рамки лежат под схемой. Слой экрана макета уточняем по его готовому размеру.
       z: spec.container && spec.fill === 'transparent' ? this.doc.bottomZ() : this.doc.nextZ(),
     };
-    if (kind === 'text') this.pendingText = shape;
+    if (kind === 'text' || spec.rows) this.pendingShape = shape;
     else this.doc.add(shape);
     this.selection = new Set([id]);
     this.interaction = { type: 'create', id, origin: world };
@@ -1192,6 +1196,7 @@ export class Editor {
         this.interaction = { type: 'none' };
       } else {
         const carried = this.carriedBySelection();
+        const moving = new Set([...this.selection, ...carried.keys()]);
         const bounds =
           contentBounds(this.selectedElements(), this.lookup) ?? elementBounds(hit, this.lookup);
         this.interaction = {
@@ -1200,15 +1205,12 @@ export class Editor {
           targets:
             isArrow(hit) && this.selection.size === 1
               ? []
-              : guideTargets(
-                  this.page,
-                  new Set([...this.selection, ...carried.keys()]),
-                  this.inside,
-                ),
+              : guideTargets(this.page, moving, this.inside),
           origin: world,
           current: world,
           anchor: this.selectedGroup ? bounds : elementBounds(hit, this.lookup),
           applied: { x: 0, y: 0 },
+          deferred: moving.size >= 100 ? moving : undefined,
           moved: false,
           shiftClick: shift,
           deselectOnClick: shift && selected ? hit.id : undefined,
@@ -1359,7 +1361,10 @@ export class Editor {
       dy += snap.dy;
       this.guides = snap.lines;
     }
-    this.moveSelection(dx - it.applied.x, dy - it.applied.y, it.carried);
+    if (it.deferred) {
+      // Для большого выделения одна запись в Yjs за жест, а не тысячи за кадр.
+      it.preview = previewMove(visiblePage(this.doc.page(this.pageId)), it.deferred, dx, dy);
+    } else this.moveSelection(dx - it.applied.x, dy - it.applied.y, it.carried);
     it.applied = { x: dx, y: dy };
     this.emit();
   }
@@ -1368,6 +1373,8 @@ export class Editor {
     this.guides = [];
     const it = this.interaction;
     this.interaction = { type: 'none' };
+    if (it.type === 'move' && it.deferred && it.moved)
+      this.moveItems(it.deferred, it.applied.x, it.applied.y);
     if (it.type === 'move' && it.deselectOnClick && !it.moved) {
       const unit = this.unit(it.deselectOnClick);
       this.selection = new Set([...this.selection].filter((id) => !unit.has(id)));
@@ -1477,31 +1484,23 @@ export class Editor {
   }
 
   private moveSelection(dx: number, dy: number, carried: ReadonlyMap<string, string>): void {
+    this.moveItems([...this.selection, ...carried.keys()], dx, dy);
+  }
+
+  private moveItems(ids: Iterable<string>, dx: number, dy: number): void {
     if (dx === 0 && dy === 0) return;
     // Читаем фигуры из одного снимка до первой записи. Иначе после каждого
     // перемещения пришлось бы заново собирать список всей страницы.
-    const items = [...this.selection, ...carried.keys()].map(this.lookup);
+    const items = Array.from(ids, this.lookup);
     this.doc.transact(() => {
       for (const item of items) this.moveElement(item, dx, dy);
     });
   }
 
   private moveElement(el: BoardElement | undefined, dx: number, dy: number): void {
-    if (!el || el.hidden || el.locked) return;
-    const { id } = el;
-    if (isArrow(el)) {
-      // Привязанные концы следуют за фигурой, свободные двигаются вместе со стрелкой.
-      const shift = (end: ArrowEnd): ArrowEnd => ({ x: end.x + dx, y: end.y + dy });
-      const change: Partial<ArrowElement> = {};
-      if (!el.start.shapeId) change.start = shift(el.start);
-      if (!el.end.shapeId) change.end = shift(el.end);
-      if (change.start || change.end) this.doc.update(id, change);
-    } else {
-      const change: Partial<ShapeElement> = {};
-      if (dx !== 0) change.x = el.x + dx;
-      if (dy !== 0) change.y = el.y + dy;
-      this.doc.update(id, change);
-    }
+    if (!el) return;
+    const patch = movePatch(el, dx, dy);
+    if (patch) this.doc.update(el.id, patch);
   }
 
   /**
@@ -1606,7 +1605,7 @@ export class Editor {
     if (!el || !hasText(el)) return;
     const mode = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
     this.editingNewRows = !!mode && origin === 'new';
-    this.tableDraft = mode === 'table' ? this.doc.tableDraft(id) : undefined;
+    this.tableDraft = mode === 'table' || mode === 'check' ? this.doc.tableDraft(id) : undefined;
     this.initialText = el.text;
     this.editingCell =
       mode && !isArrow(el) && origin && origin !== 'new'
@@ -1630,51 +1629,47 @@ export class Editor {
   }
 
   cancelRowEditing(): void {
-    const id = this.editingId;
-    if (!id || this.readOnly) return;
-    this.editingId = null;
-    this.draftText = '';
-    if (this.editingNewRows) {
-      this.doc.stopCapturing();
-      this.doc.remove([id]);
-      this.doc.stopCapturing();
-    }
+    if (!this.editingId || this.readOnly) return;
+    this.discardPendingShape();
+    this.clearDraft();
     this.emit();
   }
 
-  /** Завершает ввод и сохраняет текст. Пустой текстовый блок удаляется. */
+  private clearDraft(): void {
+    this.editingId = null;
+    this.tableDraft = undefined;
+    this.editingNewRows = false;
+    this.draftText = '';
+  }
+
+  /** Завершает ввод. Новая фигура с её содержимым попадает в историю одним шагом. */
   stopEditing(): void {
     const id = this.editingId;
     if (id === null) return;
+    const el = this.lookup(id);
     this.editingId = null;
-    const pending = this.pendingText;
-    if (pending?.id === id) {
-      if (this.draftText.trim() && this.doc.hasPage(pending.page)) {
-        const shape = { ...pending, text: this.draftText };
-        this.pendingText = undefined;
-        this.doc.stopCapturing();
-        this.doc.add({ ...shape, ...growTextBox(shape) });
-        this.doc.stopCapturing();
-      } else this.discardPendingText();
-    } else if (this.draftText !== this.initialText && this.eligible(id)) {
-      // Сравниваем с началом ввода. Текущий текст мог уже изменить другой участник.
-      this.saveText(id, this.draftText);
-    }
-    this.tableDraft = undefined;
-    this.draftText = '';
+    if (el && this.doc.hasPage(el.page) && this.eligible(id)) {
+      if (this.pendingShape?.id === id || this.draftText !== this.initialText)
+        this.saveText(el, this.draftText);
+    } else this.discardPendingShape();
+    this.clearDraft();
     this.emit();
   }
 
-  private saveText(id: string, text: string): void {
-    const el = this.lookup(id);
-    if (!el || !hasText(el)) return;
+  private saveText(el: BoardElement, text: string): void {
     const rows = !isArrow(el) && el.kind !== 'path' && shapeSpec(el.kind).rows;
     // В сетке пустая строка добавлена явно. У текста из буфера часто бывает лишний перевод строки.
-    this.doc.stopCapturing();
     if (rows && !this.draftFromGrid) text = text.replace(/(?:\r?\n)+$/, '');
-    if ((el.kind === 'text' || (rows && !this.draftFromGrid)) && text.trim() === '') {
-      this.doc.remove([id]);
-    } else if (el.text !== text) {
+    const creating = this.pendingShape?.id === el.id;
+    const blank = !text.trim() && !(rows && this.draftFromGrid);
+    // Пустой устаревший черновик не должен удалять или очищать уже изменённый текст.
+    if (!creating && !text.trim() && el.text !== this.initialText) return;
+    this.doc.stopCapturing();
+    if (blank && (el.kind === 'text' || rows)) {
+      if (creating) this.discardPendingShape();
+      else this.doc.remove([el.id]);
+    } else {
+      let bounds: Partial<Bounds> = {};
       if (rows && !isArrow(el)) {
         const before = dataRows(rows, el.text);
         const after = dataRows(rows, text);
@@ -1684,14 +1679,17 @@ export class Editor {
             : el.h;
         const w =
           columnsOf(after) > columnsOf(before) ? Math.max(el.w, columnsOf(after) * 112) : el.w;
-        if (w === el.w && h === el.h) this.doc.update(id, { text }, this.tableDraft);
-        else {
+        if (w !== el.w || h !== el.h) {
           // При добавлении строк и столбцов сохраняем верхний левый угол, включая поворот.
           const c = toWorld(el, { x: el.x + w / 2, y: el.y + h / 2 });
-          this.doc.update(id, { text, w, h, x: c.x - w / 2, y: c.y - h / 2 }, this.tableDraft);
+          bounds = { w, h, x: c.x - w / 2, y: c.y - h / 2 };
         }
-      } else if (el.kind === 'text') this.doc.update(id, { text, ...growTextBox({ ...el, text }) });
-      else this.doc.update(id, { text });
+      } else if (el.kind === 'text') bounds = growTextBox({ ...el, text });
+      if (this.pendingShape?.id === el.id) {
+        const shape = this.pendingShape;
+        this.pendingShape = undefined;
+        this.doc.add({ ...shape, text, ...bounds });
+      } else if (el.text !== text) this.doc.update(el.id, { text, ...bounds }, this.tableDraft);
     }
     this.doc.stopCapturing();
   }
@@ -1729,7 +1727,10 @@ export class Editor {
    * копировать: например, чтобы перенести часть чужой схемы на свою доску.
    */
   copySelection(): readonly BoardElement[] | null {
-    const originals = withContents(this.page, this.selection);
+    return this.copyElements(withContents(this.page, this.selection));
+  }
+
+  private copyElements(originals: readonly BoardElement[]): readonly BoardElement[] | null {
     if (originals.length === 0) return null;
     this.clipboard = cloneElements(originals, {
       page: this.pageId,
@@ -1746,13 +1747,11 @@ export class Editor {
     write?: (elements: readonly BoardElement[]) => boolean,
   ): readonly BoardElement[] | null {
     if (this.readOnly) return null;
-    const copied = this.copySelection();
+    // В буфер вырезаем ровно те элементы, которые можно удалить.
+    const originals = withContents(this.page, this.selection).filter((el) => !el.locked);
+    const copied = this.copyElements(originals);
     if (copied && (!write || write(copied))) {
-      this.selection = new Set(
-        withContents(this.page, this.selection)
-          .filter((el) => !el.locked)
-          .map((el) => el.id),
-      );
+      this.selection = new Set(originals.map((el) => el.id));
       this.deleteSelection();
     }
     return copied;

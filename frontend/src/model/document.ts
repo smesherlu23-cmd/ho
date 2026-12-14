@@ -9,6 +9,10 @@ import { parseElement, parsePage } from './validate';
 
 type FieldMap = Y.Map<unknown>;
 
+function usesCellSync(kind: unknown) {
+  return kind === 'uiTable' || kind === 'uiChecklist';
+}
+
 /**
  * Записи документа — Y.Map с полями. Другой клиент мог записать вместо неё что угодно,
  * поэтому каждая запись проверяется, прежде чем её читать или менять.
@@ -209,10 +213,10 @@ export class BoardDocument {
     if (!isFieldMap(map)) return;
     const fields: Record<string, unknown> = map.toJSON();
     // Отмена одной из двух одновременных записей может убрать последнюю копию text.
-    if (fields.kind === 'uiTable' && typeof fields.text !== 'string')
+    if (usesCellSync(fields.kind) && typeof fields.text !== 'string')
       fields.text = fields.tableBase;
     const element = parseElement(fields);
-    if (element?.kind === 'uiTable') element.text = tableText(map, element.text);
+    if (element && usesCellSync(element.kind)) element.text = tableText(map, element.text);
     return element ? Object.freeze(element) : undefined;
   }
 
@@ -327,7 +331,7 @@ export class BoardDocument {
   tableDraft(id: string) {
     const map = fieldsAt(this.elements, id);
     const el = this.get(id);
-    return map && el?.kind === 'uiTable' ? startTable(map, el.text) : undefined;
+    return map && el && usesCellSync(el.kind) ? startTable(map, el.text) : undefined;
   }
 
   update(id: string, patch: Partial<BoardElement>, draft?: TableDraft): void {
@@ -335,13 +339,13 @@ export class BoardDocument {
     if (!map) return;
     // Исходная сетка нужна и после Ctrl+Z, пока у других участников есть правки.
     // Миграция проходит отдельно от истории редактирования.
-    if (typeof patch.text === 'string' && map.get('kind') === 'uiTable' && !map.has('tableBase')) {
+    if (typeof patch.text === 'string' && usesCellSync(map.get('kind')) && !map.has('tableBase')) {
       map.set('tableBase', map.get('text'));
     }
     this.transact(() => {
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'id' || key === 'kind' || key === 'page') continue;
-        if (key === 'text' && typeof value === 'string' && map.get('kind') === 'uiTable') {
+        if (key === 'text' && typeof value === 'string' && usesCellSync(map.get('kind'))) {
           const table = draft ?? this.tableDraft(id);
           if (table) writeTable(map, table, value);
         } else map.set(key, value);

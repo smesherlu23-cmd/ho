@@ -217,6 +217,8 @@ export function parseElement(value: unknown): BoardElement | null {
     fill,
     stroke,
     z,
+    ...(kind === 'uiTable' &&
+      typeof value.tableBorders === 'boolean' && { tableBorders: value.tableBorders }),
     ...(typeof value.tableHeader === 'boolean' && { tableHeader: value.tableHeader }),
     ...(typeof value.stripedRows === 'boolean' && { stripedRows: value.stripedRows }),
     ...(typeof value.rowDividers === 'boolean' && { rowDividers: value.rowDividers }),

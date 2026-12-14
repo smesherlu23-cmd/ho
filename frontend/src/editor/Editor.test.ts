@@ -1214,6 +1214,119 @@ describe('макеты', () => {
     expect(aligned.lines.filter((g) => g.distance === 40)).toHaveLength(2);
   });
 
+  it.each(['uiTable', 'uiChecklist', 'uiNumbers', 'uiBullets'] as const)(
+    'does not publish an unfinished %s or undo its cancellation',
+    (kind) => {
+      const a = new Editor(),
+        b = new Editor();
+      a.setTool('rectangle');
+      drag(a, [10, 10], [80, 80]);
+      a.setTool(kind);
+      a.pointerDown({ x: 300, y: 300 });
+      a.pointerUp();
+      a.setEditingText('Черновик');
+      Y.applyUpdate(b.doc.doc, Y.encodeStateAsUpdate(a.doc.doc));
+      expect(b.doc.list()).toMatchObject([{ kind: 'rectangle' }]);
+      a.cancelRowEditing();
+      a.undo();
+      expect(a.doc.size).toBe(0);
+    },
+  );
+
+  it.each(['text', 'rectangle', 'sticky', 'uiTable'] as const)(
+    'does not erase new remote text with a stale empty %s draft',
+    (kind) => {
+      const a = new Editor(),
+        b = new Editor();
+      a.doc.add({ ...rectangle('id', 0, 0), kind, text: 'До' });
+      Y.applyUpdate(b.doc.doc, Y.encodeStateAsUpdate(a.doc.doc));
+      b.startEditing('id');
+      b.setEditingText('  ');
+      a.doc.update('id', { text: 'Согласовано' });
+      Y.applyUpdate(b.doc.doc, Y.encodeStateAsUpdate(a.doc.doc));
+      b.stopEditing();
+      Y.applyUpdate(a.doc.doc, Y.encodeStateAsUpdate(b.doc.doc));
+      expect(a.doc.get('id')?.text).toBe('Согласовано');
+    },
+  );
+
+  it.each(['click', 'panel', 'offline'])('merges edits to two checklist items (%s)', (method) => {
+    const a = new Editor(),
+      b = new Editor();
+    const send = (source: Editor, target: Editor) =>
+      Y.applyUpdate(target.doc.doc, Y.encodeStateAsUpdate(source.doc.doc));
+    a.doc.add({
+      ...rectangle('check', 100, 100),
+      kind: 'uiChecklist',
+      w: 300,
+      h: 120,
+      text: '[ ] А|Б\n[ ] В',
+    });
+    send(a, b);
+    if (method === 'click') {
+      a.pointerDown({ x: 114, y: 130 });
+      a.pointerUp();
+      b.pointerDown({ x: 114, y: 190 });
+      b.pointerUp();
+    } else {
+      a.startEditing('check');
+      b.startEditing('check');
+      a.setEditingText('[x] А|Б\n[ ] В', true);
+      a.stopEditing();
+      if (method === 'panel') send(a, b);
+      b.setEditingText('[ ] А|Б\n[x] В', true);
+      b.stopEditing();
+    }
+    send(a, b);
+    send(b, a);
+    for (const editor of [a, b]) expect(editor.doc.get('check')?.text).toBe('[x] А|Б\n[x] В');
+    b.undo();
+    expect(b.doc.get('check')?.text).toBe('[x] А|Б\n[ ] В');
+  });
+
+  it('leaves locked children behind when cutting a container', () => {
+    const editor = new Editor();
+    editor.doc.add({ ...rectangle('p', 0, 0), kind: 'uiPhone', w: 500, h: 500 });
+    editor.doc.add({ ...rectangle('a', 100, 100), locked: true });
+    editor.doc.add(rectangle('b', 280, 250));
+    editor.select(['p']);
+    expect(editor.copySelection()).toHaveLength(3);
+    expect(editor.cutSelection()).toHaveLength(2);
+    expect(editor.doc.list()).toMatchObject([{ id: 'a', locked: true }]);
+    editor.paste();
+    expect(editor.doc.size).toBe(3);
+    expect(editor.doc.list().filter((el) => el.locked)).toHaveLength(1);
+  });
+
+  it('previews large drags locally and commits once, respecting concurrent changes', () => {
+    const editor = new Editor();
+    editor.doc.transact(() => {
+      for (let i = 0; i < 120; i++) editor.doc.add(rectangle(String(i), i * 150, 0));
+    });
+    editor.selectAll();
+    const updates = vi.fn();
+    editor.doc.doc.on('update', updates);
+    editor.pointerDown({ x: 45, y: 45 });
+    editor.pointerMove({ x: 55, y: 65 });
+    editor.pointerMove({ x: 95, y: 145 });
+    expect(updates).not.toHaveBeenCalled();
+    expect(editor.page.get('0')).toMatchObject({ x: 50, y: 100 });
+    expect(editor.doc.get('0')).toMatchObject({ x: 0, y: 0 });
+    const remote = new Editor();
+    Y.applyUpdate(remote.doc.doc, Y.encodeStateAsUpdate(editor.doc.doc));
+    remote.doc.update('1', { locked: true });
+    remote.doc.update('2', { x: 350 });
+    Y.applyUpdate(editor.doc.doc, Y.encodeStateAsUpdate(remote.doc.doc));
+    expect(editor.page.get('1')).toMatchObject({ x: 150, y: 0 });
+    expect(editor.page.get('2')).toMatchObject({ x: 400, y: 100 });
+    updates.mockClear();
+    editor.pointerUp();
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(editor.doc.get('2')).toMatchObject({ x: 400, y: 100 });
+    editor.undo();
+    expect(editor.doc.get('2')).toMatchObject({ x: 350, y: 0 });
+  });
+
   it.each(['offline', 'live', 'reordered', 'inserted'])(
     'merges concurrent table drafts (%s)',
     (mode) => {
