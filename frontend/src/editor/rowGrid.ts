@@ -1,4 +1,4 @@
-import { type Cell, type RowMode, columnsOf, dataRows } from '../model/uiRows';
+import { type Cell, type RowMode, columnsOf, dataRows, rowText } from '../model/uiRows';
 
 // Не создаём тысячи полей ввода при вставке большой или сильно разреженной таблицы.
 // Для таких данных остаётся редактирование текстом.
@@ -11,8 +11,8 @@ export function rectangular(rows: string[][]): string[][] {
   return rows.map((row) => Array.from({ length: count }, (_, i) => row[i] ?? ''));
 }
 
-export function gridText(rows: string[][]): string {
-  return rows.map((row) => row.join('\t')).join('\n');
+export function gridText(rows: string[][], mode: RowMode = 'table'): string {
+  return rows.map((row) => rowText(row, mode)).join('\n');
 }
 
 export function columnName(index: number): string {

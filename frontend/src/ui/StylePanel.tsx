@@ -122,6 +122,7 @@ export function StylePanel({
         <StyleSection title="Оформление строк">
           {(
             [
+              ['tableBorders', 'Границы ячеек'],
               ['tableHeader', 'Строка заголовков'],
               ['rowDividers', 'Разделители'],
               ['stripedRows', 'Чередовать фон'],

@@ -20,6 +20,13 @@ function iconBox(kind: ToolKind): Bounds {
 /** Иконка фигуры для панели: тот же контур, что на холсте, только маленький. */
 export function ShapeIcon({ kind }: { kind: ToolKind }) {
   const spec = shapeSpec(kind);
+  if (spec.logo)
+    return (
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+        <rect width="24" height="24" fill="#ffffff" rx="3" />
+        <path transform="translate(2 2) scale(.8333)" fill={spec.logo.color} d={spec.logo.path} />
+      </svg>
+    );
   const box = iconBox(kind);
   const outline = new SvgPath();
   spec.outline(outline, box);

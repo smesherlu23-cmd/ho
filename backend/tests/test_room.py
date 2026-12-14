@@ -99,6 +99,15 @@ async def stored_updates(sessions: Sessions, board_id: uuid.UUID) -> int:
         return count or 0
 
 
+async def wait_for_single_update(sessions: Sessions, board_id: uuid.UUID) -> None:
+    """Ждём завершения фоновой записи или сжатия, в том числе на медленном CI."""
+    async with asyncio.timeout(5):
+        while True:
+            if await stored_updates(sessions, board_id) == 1:
+                return
+            await asyncio.sleep(0.02)
+
+
 async def store_history(sessions: Sessions, board_id: uuid.UUID, editor: Editor, size: int) -> None:
     async with sessions() as session:
         session.add_all(
@@ -149,8 +158,7 @@ async def test_changes_are_saved_in_one_batch(sessions: Sessions, someone: uuid.
         conn = next(iter(room.connections))
         for i in range(20):
             await room.receive(conn, create_update_message(editor.set(f"shape-{i}", i)))
-        await asyncio.sleep(0.1)
-        assert await stored_updates(sessions, board_id) == 1
+        await wait_for_single_update(sessions, board_id)
     assert len(await restored(sessions, board_id)) == 20
 
 
@@ -180,9 +188,8 @@ async def test_history_is_compacted_while_the_board_stays_open(
     async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
         conn = next(iter(room.connections))
         await room.receive(conn, create_update_message(editor.set("one-more", 1)))
-        await asyncio.sleep(0.1)
         # Сжатие прошло, хотя участник всё ещё на доске.
-        assert await stored_updates(sessions, board_id) == 1
+        await wait_for_single_update(sessions, board_id)
         async with sessions() as session:
             snapshot_time = await session.scalar(
                 select(BoardUpdate.created_at).where(BoardUpdate.board_id == board_id)
@@ -237,9 +244,8 @@ async def test_failed_save_is_retried(
     async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
         conn = next(iter(room.connections))
         await room.receive(conn, create_update_message(editor.set("shape", 1)))
-        await asyncio.sleep(0.1)
+        await wait_for_single_update(sessions, board_id)
         assert failures == 1
-        assert await stored_updates(sessions, board_id) == 1
 
 
 async def test_a_new_participant_receives_the_document_state(
@@ -343,6 +349,15 @@ OFTEN = replace(POLICY, version_interval=timedelta(seconds=0.05))
 EMPTY_STATE = Doc().get_update()
 
 
+async def wait_for_version(sessions: Sessions, board_id: uuid.UUID) -> list[Saved]:
+    async with asyncio.timeout(5):
+        while True:
+            versions = await saved_versions(sessions, board_id)
+            if versions:
+                return versions
+            await asyncio.sleep(0.02)
+
+
 async def test_versions_are_saved_while_the_board_changes_and_when_everyone_leaves(
     sessions: Sessions, someone: uuid.UUID
 ) -> None:
@@ -352,8 +367,9 @@ async def test_versions_are_saved_while_the_board_changes_and_when_everyone_leav
     async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
         conn = next(iter(room.connections))
         await room.receive(conn, create_update_message(editor.set("a", 1)))
-        await asyncio.sleep(0.2)
-        assert await saved_versions(sessions, board_id) == [Saved(None, None, {someone}, {"a": 1})]
+        assert await wait_for_version(sessions, board_id) == [
+            Saved(None, None, {someone}, {"a": 1})
+        ]
         # Пока доску не меняют, новых версий нет.
         await asyncio.sleep(0.2)
         assert len(await saved_versions(sessions, board_id)) == 1
@@ -555,9 +571,10 @@ async def test_a_version_that_failed_to_save_is_saved_later(
     async with rooms.connect(board_id, Connection(Recorder().send, someone)) as room:
         conn = next(iter(room.connections))
         await room.receive(conn, create_update_message(Editor().set("a", 1)))
-        await asyncio.sleep(0.3)
+        assert await wait_for_version(sessions, board_id) == [
+            Saved(None, None, {someone}, {"a": 1})
+        ]
         assert failures == 1
-        assert await saved_versions(sessions, board_id) == [Saved(None, None, {someone}, {"a": 1})]
 
 
 async def test_changes_of_a_named_version_that_failed_go_into_the_next_one(
@@ -652,7 +669,7 @@ async def test_saves_and_compactions_are_counted(sessions: Sessions, someone: uu
         assert sample("whatever_connections") == 1
         conn = next(iter(room.connections))
         await room.receive(conn, create_update_message(editor.set("shape", 1)))
-        await asyncio.sleep(0.1)
+        await wait_for_single_update(sessions, board_id)
     assert sample("whatever_board_saves_total", {"result": "ok"}) == 1
     assert sample("whatever_board_compactions_total") == 1
     assert sample("whatever_rooms_open") == 0

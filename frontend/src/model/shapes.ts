@@ -1,3 +1,4 @@
+import { technology, technologyKinds } from './technology';
 import { circle, type PathSink } from './pathSink';
 import type { RowMode } from './uiRows';
 import { UI_ROWS, UI_SYMBOLS } from './uiPrimitives';
@@ -45,6 +46,7 @@ export type Hull =
   | { type: 'polygon'; points: (b: Bounds) => Point[] };
 
 export interface ShapeSpec {
+  logo?: { path: string; color: string };
   /** Название на панели фигур. */
   label: string;
   /** Размер фигуры, поставленной щелчком. */
@@ -223,10 +225,29 @@ const uiFrame: ShapeSpec = {
   container: true,
 };
 
+const technologyShapes = Object.fromEntries(
+  technologyKinds.map((kind) => {
+    const logo = technology[kind];
+    const spec: ShapeSpec = {
+      label: logo.label,
+      logo,
+      size: { w: 168, h: 116 },
+      fill: DEFAULT_FILL,
+      outline: (s, b) => s.roundRect(b.x, b.y, b.w, b.h, 10),
+      stroke: 'normal',
+      hull: RECT,
+      initial: { text: logo.label, fontSize: 14 },
+      text: 'center',
+      textBox: (b) => ({ ...b, y: b.y + b.h * 0.6, h: b.h * 0.4 }),
+    };
+    return [kind, spec];
+  }),
+) as Record<keyof typeof technology, ShapeSpec>;
 export const SHAPES: Readonly<Record<CatalogKind, ShapeSpec>> = {
   ...UI_CONTROLS,
   ...UI_SYMBOLS,
   ...UI_ROWS,
+  ...technologyShapes,
   uiPhone: {
     ...uiFrame,
     label: 'Телефон',

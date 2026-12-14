@@ -76,6 +76,28 @@ describe('renderBoard', () => {
     expect(named(calls, 'set font').at(-1)?.[1]).toContain('12px');
   });
 
+  it('hides both the frame and separators without hiding table text', () => {
+    const editor = new Editor();
+    editor.doc.add(
+      shape('t', 10, 10, {
+        kind: 'uiTable',
+        w: 200,
+        h: 90,
+        text: 'Да | Нет\nА | Б',
+        tableBorders: false,
+      }),
+    );
+    const strokes = () => {
+      const { ctx, calls } = recordingContext();
+      renderScene(ctx, editor, frame);
+      expect(named(calls, 'fillText').map(([, value]) => value)).toEqual(['Да', 'Нет', 'А', 'Б']);
+      return named(calls, 'stroke').length;
+    };
+    const hidden = strokes();
+    editor.doc.update('t', { tableBorders: true });
+    expect(strokes()).toBe(hidden + 2);
+  });
+
   it('renders a header and alternating row fills and draws list separators', () => {
     const editor = new Editor();
     editor.doc.add(

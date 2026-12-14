@@ -109,6 +109,9 @@
 .menu {
   position: absolute;
   bottom: calc(100% + 8px);
+  max-height: calc(100cqh - var(--inset) - 62px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   left: 0;
 }
 

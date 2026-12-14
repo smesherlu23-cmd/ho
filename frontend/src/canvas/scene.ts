@@ -145,6 +145,7 @@ export function rotateContext(
   ctx.translate(-c.x, -c.y);
 }
 
+const logos = new Map<string, Path2D>();
 function drawShape(
   ctx: CanvasRenderingContext2D,
   el: ShapeElement,
@@ -189,6 +190,26 @@ function drawShape(
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+  if (spec.logo && typeof Path2D !== 'undefined') {
+    const { path, color } = spec.logo;
+    let logo = logos.get(path);
+    if (!logo) {
+      logo = new Path2D(path);
+      logos.set(path, logo);
+    }
+    const size = Math.min(el.w * 0.8, el.h * 0.48);
+    ctx.save();
+    ctx.translate(el.x + (el.w - size) / 2, el.y + el.h * 0.34 - size / 2);
+    ctx.scale(size / 24, size / 24);
+    // Светлая подложка сохраняет контраст тёмных знаков при смене темы или заливки.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(-2, -2, 28, 28, 4);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fill(logo);
+    ctx.restore();
   }
   if (el.kind === 'file') drawFileLabel(ctx, el, stroke, theme);
   else if (spec.text === 'compartments') drawCompartments(ctx, el, editing, stroke, theme);

@@ -210,6 +210,37 @@
   height: 15px;
 }
 
+.brush {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.brush button {
+  flex: 1;
+  background: var(--bg-hover);
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+}
+.brush button[aria-pressed='true'] {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+.brush button:empty,
+.brush input[type='color'] {
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+}
+.options input[type='range'] {
+  flex: 1;
+  min-width: 40px;
+}
 @media (hover: hover) {
   .toolbar .button:is(:hover, :focus-visible)::after {
     content: attr(data-tip);

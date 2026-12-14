@@ -55,3 +55,33 @@ export function clipboardText(elements: readonly BoardElement[]): string {
     .filter((text) => text !== '')
     .join('\n');
 }
+
+export function writeClipboard(
+  data: DataTransfer,
+  elements: readonly BoardElement[],
+  board: string,
+): void {
+  data.setData(CLIPBOARD_TYPE, encodeClipboard(elements, board));
+  data.setData('text/plain', clipboardText(elements));
+}
+
+/** Событие copy сохраняет тот же MIME-тип, что и Ctrl+C. У ClipboardItem он получил бы префикс web. */
+export function copyFromMenu(elements: readonly BoardElement[], board: string): boolean {
+  let written = false;
+  const copy = (event: ClipboardEvent) => {
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    if (!event.clipboardData) return;
+    writeClipboard(event.clipboardData, elements, board);
+    written = true;
+  };
+  document.addEventListener('copy', copy, true);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Только copy передаёт собственный MIME-тип в обычное событие paste без префикса web.
+    return document.execCommand('copy') && written;
+  } catch {
+    return false;
+  } finally {
+    document.removeEventListener('copy', copy, true);
+  }
+}

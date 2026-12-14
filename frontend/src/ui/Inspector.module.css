@@ -62,6 +62,6 @@
     min-height: 36px;
   }
   .panel[data-expanded='false'] {
-    max-width: 160px;
+    max-width: min(230px, calc(100cqw - 2 * var(--inset)));
   }
 }

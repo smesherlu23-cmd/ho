@@ -1,13 +1,8 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { Presence } from '../collab/presence';
-import {
-  CLIPBOARD_TYPE,
-  clipboardText,
-  decodeClipboard,
-  encodeClipboard,
-} from '../editor/clipboard';
+import { CLIPBOARD_TYPE, decodeClipboard, writeClipboard } from '../editor/clipboard';
 import type { Editor, Tool } from '../editor/Editor';
-import type { FileRef, Point } from '../model/types';
+import type { BoardElement, FileRef, Point } from '../model/types';
 import { modalDialogOpen } from '../ui/modal';
 import { subscribeTheme } from '../ui/theme';
 import { screenToWorld } from './camera';
@@ -241,16 +236,22 @@ export function Board({
     const onCopy = (e: ClipboardEvent) => {
       if (boardId === undefined || notForBoard(e) || !e.clipboardData) return;
       if (document.getSelection()?.isCollapsed === false) return;
-      const copied = e.type === 'cut' ? editor.cutSelection() : editor.copySelection();
-      if (!copied) return;
-      e.preventDefault();
-      e.clipboardData.setData(CLIPBOARD_TYPE, encodeClipboard(copied, boardId));
-      e.clipboardData.setData('text/plain', clipboardText(copied));
+      const data = e.clipboardData;
+      const write = (copied: readonly BoardElement[]) => {
+        e.preventDefault();
+        writeClipboard(data, copied, boardId);
+        return true;
+      };
+      if (e.type === 'cut') editor.cutSelection(write);
+      else {
+        const copied = editor.copySelection();
+        if (copied) write(copied);
+      }
     };
     /**
      * Ctrl+V: элементы доски из буфера обмена, а если там файлы (например, снимок экрана) —
-     * они встают под указатель, а если он не над холстом — в середину окна. Если в буфере
-     * ни того ни другого, вставляется скопированное в этой вкладке, как пунктом меню.
+     * они встают под указатель, а если он не над холстом — в середину окна. Локальный буфер
+     * доступен через меню. Обычный текст не должен вставлять старые фигуры.
      */
     const onPaste = (e: ClipboardEvent) => {
       if (notForBoard(e)) return;
@@ -264,11 +265,20 @@ export function Board({
       if (boardId === undefined) return;
       const data = e.clipboardData?.getData(CLIPBOARD_TYPE);
       const elements = data ? decodeClipboard(data, boardId) : null;
-      if (editor.paste(elements ? { elements } : {})) e.preventDefault();
+      if (elements && editor.paste({ elements })) e.preventDefault();
     };
 
+    const releaseSpace = () => {
+      if (!editor.spaceHeld) return;
+      editor.spaceHeld = false;
+      requestOverlay();
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (notForBoard(e)) return;
+      if (e.code === 'Space' && e.type === 'keyup') {
+        releaseSpace();
+        return;
+      }
+      if (e.isComposing || notForBoard(e)) return;
       if (e.key === 'Alt') {
         flushMoves();
         editor.updateArrowEnd(e.altKey, e.shiftKey);
@@ -283,7 +293,7 @@ export function Board({
         return;
       }
       if (e.code === 'Space') {
-        editor.spaceHeld = e.type === 'keydown';
+        editor.spaceHeld = true;
         requestOverlay();
         e.preventDefault();
         return;
@@ -328,6 +338,7 @@ export function Board({
       window.addEventListener('copy', onCopy, { signal });
       window.addEventListener('cut', onCopy, { signal });
     }
+    window.addEventListener('blur', releaseSpace, { signal });
     window.addEventListener('keydown', onKey, { signal });
     window.addEventListener('keyup', onKey, { signal });
     scheduleFrame();

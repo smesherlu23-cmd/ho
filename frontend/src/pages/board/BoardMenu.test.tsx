@@ -24,12 +24,21 @@ function setup({ selected = true, readOnly = false } = {}) {
   if (selected) editor.select(['a']);
   editor.setReadOnly(readOnly);
   const onClose = vi.fn();
-  render(<BoardMenu editor={editor} at={{ x: 50, y: 50 }} onClose={onClose} />);
+  const onCopyResult = vi.fn();
+  render(
+    <BoardMenu
+      boardId="board"
+      onCopyResult={onCopyResult}
+      editor={editor}
+      at={{ x: 50, y: 50 }}
+      onClose={onClose}
+    />,
+  );
   const items = () =>
     within(screen.getByRole('menu'))
       .getAllByRole('menuitem')
       .map((item) => item.textContent);
-  return { editor, onClose, items };
+  return { editor, onClose, items, onCopyResult };
 }
 
 describe('BoardMenu', () => {
@@ -66,15 +75,43 @@ describe('BoardMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Копировать/ }));
     expect(editor.canPaste).toBe(true);
     cleanup();
-    render(<BoardMenu editor={editor} at={{ x: 400, y: 300 }} onClose={vi.fn()} />);
+    render(
+      <BoardMenu
+        boardId="board"
+        onCopyResult={vi.fn()}
+        editor={editor}
+        at={{ x: 400, y: 300 }}
+        onClose={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole('menuitem', { name: /Вставить/ }));
     expect(editor.page.list()).toHaveLength(3);
     expect(editor.singleSelected()).toMatchObject({ x: 350, y: 250 });
   });
 
-  it('cuts the selection', () => {
+  it('keeps the original if the browser blocks copying', () => {
+    const { editor, onCopyResult } = setup();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Вырезать/ }));
+    expect(onCopyResult).toHaveBeenCalledWith(false);
+    expect(editor.page.get('a')).toBeDefined();
+  });
+
+  it('cuts the selection', ({ onTestFinished }) => {
+    const setData = vi.fn();
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: () => {
+        const copy = new Event('copy', { cancelable: true });
+        Object.defineProperty(copy, 'clipboardData', { value: { setData } });
+        return !document.dispatchEvent(copy);
+      },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, 'execCommand');
+    });
     const { editor } = setup();
     fireEvent.click(screen.getByRole('menuitem', { name: /Вырезать/ }));
+    expect(setData).toHaveBeenCalledWith('text/plain', '');
     expect(editor.page.get('a')).toBeUndefined();
     expect(editor.canPaste).toBe(true);
   });

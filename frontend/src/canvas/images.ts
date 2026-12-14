@@ -27,9 +27,22 @@ export class ImageCache {
     return entry.state === 'ready' ? entry.image : null;
   };
 
-  /** Ждёт, пока картинки загрузятся. Те, что не загрузились, останутся заглушками. */
+  /** При экспорте сразу повторяем неудавшиеся загрузки, без паузы между кадрами. */
   async ready(fileIds: Iterable<string>): Promise<void> {
-    await Promise.all(Array.from(fileIds, (id) => this.entry(id).done));
+    await Promise.all(
+      Array.from(new Set(fileIds), async (id) => {
+        let entry = this.entry(id);
+        await entry.done;
+        if (entry.state === 'failed') {
+          entry = this.entry(id, true);
+          await entry.done;
+        }
+        if (entry.state !== 'ready')
+          throw new Error(
+            'Не удалось загрузить все изображения. Проверьте соединение и повторите экспорт.',
+          );
+      }),
+    );
   }
 
   subscribe(listener: () => void): () => void {
@@ -39,9 +52,10 @@ export class ImageCache {
     };
   }
 
-  private entry(fileId: string): Entry {
+  private entry(fileId: string, forceRetry = false): Entry {
     const known = this.entries.get(fileId);
-    const retry = known?.state === 'failed' && Date.now() - known.failedAt >= IMAGE_RETRY_MS;
+    const retry =
+      known?.state === 'failed' && (forceRetry || Date.now() - known.failedAt >= IMAGE_RETRY_MS);
     if (known && !retry) return known;
     const image = new Image();
     image.decoding = 'async';

@@ -128,9 +128,11 @@ export class Follow {
   private check(): void {
     if (this.applying || !this.shown) return;
     const { camera, pageId, viewport } = this.editor;
-    if (camera !== this.shown.camera || pageId !== this.shown.pageId) this.stop();
+    // При изменении размера камера тоже сдвигается, сохраняя центр холста.
+    const resized = viewport !== this.shown.viewport;
+    if (pageId !== this.shown.pageId || (!resized && camera !== this.shown.camera)) this.stop();
     // Окно стало другого размера или пришла страница участника: вид показывается заново.
-    else if (viewport !== this.shown.viewport || pageId !== this.shown.page) this.update();
+    else if (resized || pageId !== this.shown.page) this.update();
   }
 
   private show(page: string, view: Bounds | null): void {

@@ -3,9 +3,16 @@ import type { Bounds, Point } from './types';
 
 /** Табуляцию вставляют электронные таблицы, вертикальную черту удобно набирать вручную. */
 export function tableCells(text: string): string[][] {
-  return text
-    .split('\n')
-    .map((line) => line.split(line.includes('\t') ? '\t' : '|').map((cell) => cell.trim()));
+  return text.split('\n').map((line) => {
+    if (line.includes('\t')) return line.split('\t').map((cell) => cell.trim());
+    return line.split(/(?<!\\)\|/).map((cell) => cell.replaceAll('\\|', '|').trim());
+  });
+}
+
+/** В одной ячейке нет табуляции, поэтому экранируем буквальную вертикальную черту. */
+export function rowText(row: readonly string[], mode: RowMode): string {
+  const value = row.join('\t');
+  return mode === 'table' && row.length === 1 ? value.replaceAll('|', '\\|') : value;
 }
 
 export function checkItem(line: string) {

@@ -9,7 +9,7 @@ import { Editor } from '../editor/Editor';
 import { BoardFiles } from '../files/boardFiles';
 import { BoardDocument } from '../model/document';
 import { VersionStore } from '../versions/store';
-import { forgetAccess } from './boardCache';
+import { finishOnExit, forgetAccess, restoreOnLoad } from './boardCache';
 import { Follow } from './follow';
 import { Presence } from './presence';
 import { syncPresence } from './syncPresence';
@@ -111,6 +111,7 @@ export class BoardSession {
     provider.bcChannel = cacheKey;
     // Сетевой обработчик изменений должен выполниться даже при сбое локальной базы.
     const local = new IndexeddbPersistence(cacheKey, this.doc);
+    restoreOnLoad(this.doc, cacheKey);
     let clearing = false;
     const dropAccess = this.subscribe(() => {
       if (!isFinal(this.currentStatus)) return;
@@ -204,6 +205,11 @@ export class BoardSession {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) retry();
     };
+    const finish = () => {
+      if (active() && !this.editor.readOnly && this.editor.editingId)
+        finishOnExit(this.editor, cacheKey);
+    };
+    window.addEventListener('pagehide', finish);
     window.addEventListener('offline', offline);
     window.addEventListener('online', retry);
     window.addEventListener('pageshow', restore);
@@ -212,6 +218,9 @@ export class BoardSession {
     else offline();
 
     return () => {
+      // При переходе внутри приложения успеваем записать ввод до закрытия сокета и базы.
+      if (active() && !this.editor.readOnly) this.editor.stopEditing();
+      window.removeEventListener('pagehide', finish);
       clearTimeout(offlineRetry);
       stopped = true;
       this.retryConnection = undefined;

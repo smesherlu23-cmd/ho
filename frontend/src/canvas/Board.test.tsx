@@ -47,6 +47,17 @@ describe('Board', () => {
     expect(editor.tool).toBe('rectangle');
   });
 
+  it('releases pan on blur and ignores input method shortcuts', () => {
+    const editor = new Editor();
+    render(<Board editor={editor} />);
+    fireEvent.keyDown(window, { key: 'r', code: 'KeyR', isComposing: true });
+    expect(editor.tool).toBe('select');
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    expect(editor.spaceHeld).toBe(true);
+    fireEvent.blur(window);
+    expect(editor.spaceHeld).toBe(false);
+  });
+
   it('leaves keys to an open menu: Enter picks an item there', () => {
     const editor = new Editor();
     editor.setTool('rectangle');
@@ -246,8 +257,18 @@ describe('Board', () => {
     expect(fireEvent.copy(window, { clipboardData })).toBe(true);
     document.getSelection()?.removeAllRanges();
     expect(stored.size).toBe(0);
-    // В буфере нет элементов доски, и в этой вкладке ничего не копировали.
-    expect(fireEvent.paste(window, { clipboardData })).toBe(true);
+    // После копирования текста из другой программы Ctrl+V не возвращает предыдущую фигуру.
+    editor.copySelection();
+    expect(editor.canPaste).toBe(true);
+    expect(
+      fireEvent.paste(window, {
+        clipboardData: {
+          files: [],
+          getData: (type: string) => (type === 'text/plain' ? 'Новый текст' : ''),
+        },
+      }),
+    ).toBe(true);
+    expect(editor.doc.size).toBe(1);
   });
 
   it('ignores files when nobody takes them', () => {

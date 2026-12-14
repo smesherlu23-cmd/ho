@@ -399,6 +399,7 @@
 }
 @media (max-width: 1400px) {
   .header[data-workspace='true'] .status {
+    flex: none;
     width: 8px;
     overflow: hidden;
     font-size: 0;

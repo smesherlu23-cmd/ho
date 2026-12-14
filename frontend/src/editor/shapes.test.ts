@@ -65,14 +65,15 @@ describe('Editor with shapes from the catalog', () => {
       const editor = new Editor();
       editor.setTool(kind);
       click(editor, [250, 250]);
-      const original = defined(shapes(editor.doc)[0]);
+      const original = defined(editor.singleSelected());
+      if (original.kind === 'arrow') throw new Error('Expected rows');
       expect(editor.editingText).toBe(original.text);
       const text = 'Один\nДва\nТри\nЧетыре\nПять';
       editor.setEditingText(text + '\n');
       editor.stopEditing();
       expect(shapes(editor.doc)[0]).toMatchObject({ text, y: original.y, h: 140 });
       editor.undo();
-      expect(shapes(editor.doc)[0]).toMatchObject({ text: original.text, h: original.h });
+      expect(editor.doc.size).toBe(0);
     },
   );
 

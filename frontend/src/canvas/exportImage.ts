@@ -98,9 +98,23 @@ export async function exportPng(
   background: ExportBackground,
   images: ImageCache,
 ): Promise<Blob> {
-  const files = source.list().flatMap((el) => (!isArrow(el) && el.file ? [el.file.id] : []));
+  // Пока грузятся картинки, участники могут переместить фигуры или добавить вложения.
+  // Рисуем тот же снимок, для которого рассчитаны размеры.
+  const list = source.list().filter((el) => !el.hidden);
+  const elements = new Map(list.map((el) => [el.id, el]));
+  for (const el of list) {
+    if (!isArrow(el)) continue;
+    for (const { shapeId } of [el.start, el.end]) {
+      if (!shapeId || elements.has(shapeId)) continue;
+      const shape = source.get(shapeId);
+      if (shape) elements.set(shapeId, shape);
+    }
+  }
+  const files = [
+    ...new Set(list.flatMap((el) => (el.kind === 'image' && el.file ? [el.file.id] : []))),
+  ];
   const fonts = new Map<string, string>();
-  for (const el of source.list()) {
+  for (const el of list) {
     if (!el.text || !el.fontFamily) continue;
     const key = cssFont(textStyleOf(el), theme.fontFamily);
     fonts.set(key, (fonts.get(key) ?? '') + el.text);
@@ -114,7 +128,14 @@ export async function exportPng(
   canvas.height = plan.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Браузер не дал нарисовать картинку');
-  drawExport(ctx, source, plan, theme, background, images.get);
+  drawExport(
+    ctx,
+    { list: () => list, get: (id) => elements.get(id) },
+    plan,
+    theme,
+    background,
+    images.get,
+  );
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);

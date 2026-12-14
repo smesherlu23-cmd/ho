@@ -2,11 +2,16 @@ import { startTable, writeTable, tableText, type TableDraft } from './tableSync'
 import * as Y from 'yjs';
 import { cloneElements } from './clone';
 import { newId } from './ids';
-import type { ArrowEnd, BoardElement, Page } from './types';
+import { resolveArrow } from './geometry';
+import type { BoardElement, Page } from './types';
 import { DEFAULT_PAGE, isArrow } from './types';
 import { parseElement, parsePage } from './validate';
 
 type FieldMap = Y.Map<unknown>;
+
+function usesCellSync(kind: unknown) {
+  return kind === 'uiTable' || kind === 'uiChecklist';
+}
 
 /**
  * Записи документа — Y.Map с полями. Другой клиент мог записать вместо неё что угодно,
@@ -208,10 +213,10 @@ export class BoardDocument {
     if (!isFieldMap(map)) return;
     const fields: Record<string, unknown> = map.toJSON();
     // Отмена одной из двух одновременных записей может убрать последнюю копию text.
-    if (fields.kind === 'uiTable' && typeof fields.text !== 'string')
+    if (usesCellSync(fields.kind) && typeof fields.text !== 'string')
       fields.text = fields.tableBase;
     const element = parseElement(fields);
-    if (element?.kind === 'uiTable') element.text = tableText(map, element.text);
+    if (element && usesCellSync(element.kind)) element.text = tableText(map, element.text);
     return element ? Object.freeze(element) : undefined;
   }
 
@@ -326,7 +331,7 @@ export class BoardDocument {
   tableDraft(id: string) {
     const map = fieldsAt(this.elements, id);
     const el = this.get(id);
-    return map && el?.kind === 'uiTable' ? startTable(map, el.text) : undefined;
+    return map && el && usesCellSync(el.kind) ? startTable(map, el.text) : undefined;
   }
 
   update(id: string, patch: Partial<BoardElement>, draft?: TableDraft): void {
@@ -334,13 +339,13 @@ export class BoardDocument {
     if (!map) return;
     // Исходная сетка нужна и после Ctrl+Z, пока у других участников есть правки.
     // Миграция проходит отдельно от истории редактирования.
-    if (typeof patch.text === 'string' && map.get('kind') === 'uiTable' && !map.has('tableBase')) {
+    if (typeof patch.text === 'string' && usesCellSync(map.get('kind')) && !map.has('tableBase')) {
       map.set('tableBase', map.get('text'));
     }
     this.transact(() => {
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'id' || key === 'kind' || key === 'page') continue;
-        if (key === 'text' && typeof value === 'string' && map.get('kind') === 'uiTable') {
+        if (key === 'text' && typeof value === 'string' && usesCellSync(map.get('kind'))) {
           const table = draft ?? this.tableDraft(id);
           if (table) writeTable(map, table, value);
         } else map.set(key, value);
@@ -352,19 +357,22 @@ export class BoardDocument {
   /** Удаляет элементы. Стрелки, привязанные к удалённым фигурам, остаются со свободным концом. */
   remove(ids: Iterable<string>): void {
     const removed = new Set(ids);
-    const arrows = this.list().filter(isArrow);
+    // Координаты привязки могли устареть после перемещения или поворота фигуры.
+    // Снимок нужен и при удалении обоих концов за одну транзакцию.
+    const { list, byId } = this.snapshot();
     this.transact(() => {
-      for (const id of removed) this.elements.delete(id);
-      for (const arrow of arrows) {
-        if (removed.has(arrow.id)) continue;
-        for (const which of ['start', 'end'] as const) {
-          const end: ArrowEnd = arrow[which];
-          if (end.shapeId && removed.has(end.shapeId)) {
-            fieldsAt(this.elements, arrow.id)?.set(which, { x: end.x, y: end.y });
-            this.touch(arrow.id);
-          }
-        }
+      for (const arrow of list) {
+        if (!isArrow(arrow) || removed.has(arrow.id)) continue;
+        const start = arrow.start.shapeId && removed.has(arrow.start.shapeId);
+        const end = arrow.end.shapeId && removed.has(arrow.end.shapeId);
+        if (!start && !end) continue;
+        const points = resolveArrow(arrow, (id) => byId.get(id));
+        this.update(arrow.id, {
+          ...(start && { start: points.start }),
+          ...(end && { end: points.end }),
+        });
       }
+      for (const id of removed) this.elements.delete(id);
       this.touch(...removed);
     });
   }
@@ -515,8 +523,15 @@ export class BoardDocument {
 
   // ---------- Отмена и подписка ----------
 
+  /** Пауза с зажатой кнопкой мыши не разбивает один жест на несколько шагов отмены. */
+  beginGesture(): void {
+    this.undoManager.stopCapturing();
+    this.undoManager.captureTimeout = Infinity;
+  }
+
   /** Закрывает текущий шаг отмены: следующая правка начнёт новый. */
   stopCapturing(): void {
+    this.undoManager.captureTimeout = UNDO_CAPTURE_MS;
     this.undoManager.stopCapturing();
   }
 

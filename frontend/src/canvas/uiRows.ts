@@ -47,7 +47,7 @@ export function drawRows(
     for (let i = 1; i < rows.length; i++) ctx.fillRect(box.x, box.y + i * height - 0.5, box.w, 1);
     ctx.restore();
   }
-  if (mode === 'table') {
+  if (mode === 'table' && box.tableBorders !== false) {
     ctx.beginPath();
     for (let i = 1; i < columns; i++) {
       const x = box.x + i * width;

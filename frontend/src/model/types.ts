@@ -1,3 +1,4 @@
+import { technologyKinds } from './technology';
 import type { Point } from '../canvas/camera';
 
 /**
@@ -24,6 +25,7 @@ export const SHAPE_KINDS = [
   'database',
   'queue',
   'server',
+  ...technologyKinds,
   'cloud',
   'person',
   'browser',
@@ -260,6 +262,7 @@ export interface ShapeElement extends TextFormat, LineFormat, Layer {
   /** Выбранное состояние элемента макета. */
   checked?: boolean;
   /** Оформление строк списков и таблиц. */
+  tableBorders?: boolean;
   tableHeader?: boolean;
   stripedRows?: boolean;
   rowDividers?: boolean;

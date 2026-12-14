@@ -553,3 +553,32 @@ export function hitTest(
   const dy = Math.abs(p.y - c.y);
   return hull.type === 'ellipse' ? (dx / hw) ** 2 + (dy / hh) ** 2 <= 1 : dx <= hw && dy <= hh;
 }
+
+// Проверяем весь путь ластика, чтобы быстрый взмах не проскочил между событиями указателя.
+export function touchesStroke(el: ShapeElement, gesture: Point[], width: number) {
+  const radius = (width + (el.strokeWidth ?? 2)) / 2;
+  const points = gesture.map((p) => toLocal(el, p));
+  const path = pathPoints(el);
+  const side = (a: Point, b: Point, p: Point) =>
+    (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  for (const [a, b] of segments(points)) {
+    if (
+      Math.max(a.x, b.x) < el.x - radius ||
+      Math.min(a.x, b.x) > el.x + el.w + radius ||
+      Math.max(a.y, b.y) < el.y - radius ||
+      Math.min(a.y, b.y) > el.y + el.h + radius
+    )
+      continue;
+    for (const [c, d] of segments(path)) {
+      if (
+        (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) ||
+        distanceToSegment(a, c, d) <= radius ||
+        distanceToSegment(b, c, d) <= radius ||
+        distanceToSegment(c, a, b) <= radius ||
+        distanceToSegment(d, a, b) <= radius
+      )
+        return true;
+    }
+  }
+  return false;
+}

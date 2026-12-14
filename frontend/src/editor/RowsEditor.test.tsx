@@ -10,7 +10,9 @@ function place(kind: 'uiBullets' | 'uiNumbers' | 'uiChecklist' | 'uiTable') {
   editor.setTool(kind);
   editor.pointerDown({ x: 400, y: 300 });
   editor.pointerUp();
-  const element = defined(shapes(editor.doc)[0]);
+  const element = defined(editor.singleSelected());
+  if (element.kind === 'arrow') throw new Error('Expected rows');
+  expect(editor.doc.size).toBe(0);
   return { editor, element };
 }
 const field = (name: string) => screen.getByRole('textbox', { name });
@@ -33,7 +35,7 @@ describe('RowsEditor', () => {
     click('Готово');
     expect(editor.doc.get(element.id)?.text).toBe('[x] Телефон\n' + element.text);
     editor.undo();
-    expect(editor.doc.get(element.id)).toMatchObject({ text: element.text, h: element.h });
+    expect(editor.doc.get(element.id)).toBeUndefined();
   });
   it('supports direct cell navigation and column operations', () => {
     const { editor, element } = place('uiTable');
@@ -80,6 +82,30 @@ describe('RowsEditor', () => {
     expect(field('B1')).toHaveProperty('value', 'Срок');
     fireEvent.pointerDown(document.body);
     expect(editor.doc.get(element.id)?.text).toBe('Задача | Срок');
+  });
+  it('saves a borderless table as one operation and keeps pipes literal in a cell', () => {
+    const { editor, element } = place('uiTable');
+    render(<TextEditor editor={editor} id={element.id} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Границы ячеек' }));
+    click('Удалить столбец');
+    type('A1', 'Да | Нет');
+    click('Текст');
+    click('Ячейки');
+    expect(field('A1')).toHaveProperty('value', 'Да | Нет');
+    expect(screen.queryByRole('textbox', { name: 'B1' })).toBeNull();
+    click('Готово');
+    expect(editor.doc.get(element.id)).toMatchObject({
+      tableBorders: false,
+      text: 'Да \\| Нет\n2\n3',
+    });
+    editor.undo();
+    expect(editor.doc.size).toBe(0);
+    editor.redo();
+    expect(editor.selection.size).toBe(0);
+    editor.select([element.id]);
+    expect(editor.selectionStyle()?.tableBorders).toBe(false);
+    editor.setStyle({ tableBorders: true });
+    expect(editor.doc.get(element.id)).toMatchObject({ tableBorders: true });
   });
   it('cancels insertion on Escape', () => {
     const { editor, element } = place('uiBullets');

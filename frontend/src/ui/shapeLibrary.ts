@@ -1,3 +1,4 @@
+import { technology, technologyKinds } from '../model/technology';
 import type { ShapePreset } from '../editor/Editor';
 import { shapeSpec, type ToolKind } from '../model/shapes';
 
@@ -69,6 +70,15 @@ export const SHAPE_LIBRARY: readonly LibraryGroup[] = [
       item('rounded', 'Контейнер C4', { text: 'Сервис\n[Технология]' }, 'c4-container'),
     ],
   },
+  ...Array.from(new Set(technologyKinds.map((kind) => technology[kind].group)), (title) => ({
+    title,
+    items: technologyKinds
+      .filter((kind) => technology[kind].group === title)
+      .map((kind) => ({
+        ...item(kind, technology[kind].label),
+        keywords: title + ' ' + technology[kind].keywords,
+      })),
+  })),
 ];
 
 function component(kind: ToolKind, keywords: string): LibraryItem {
