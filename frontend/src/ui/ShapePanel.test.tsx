@@ -30,6 +30,14 @@ describe('ShapePanel', () => {
       expect(pick).toHaveBeenLastCalledWith(kind, null);
     }
   });
+  it('excludes retired technologies from browsing and search', () => {
+    render(<ShapePanel tool="select" onPick={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByText('Бизнес-приложения')).toBeNull();
+    for (const value of ['Kibana', 'Podman', 'Salesforce', 'Jira', 'AWS Lambda']) {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+      expect(screen.getByText('Таких фигур нет')).toBeTruthy();
+    }
+  });
   it('offers only the phone, browser and avatar as blocks', () => {
     const onPick = vi.fn();
     render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);
