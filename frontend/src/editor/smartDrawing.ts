@@ -31,6 +31,7 @@ export function commitStroke(
   result: Recognized | null,
   zoom: number,
   autoBind: boolean,
+  brush?: { stroke: string; strokeWidth: number },
 ): void {
   const pathId = newId();
   const { bounds, points } = normalizePath(stroke);
@@ -43,6 +44,7 @@ export function commitStroke(
     points,
     text: '',
     stroke: DEFAULT_STROKE,
+    ...brush,
     fill: 'transparent',
     z: doc.nextZ(),
   });
@@ -53,7 +55,7 @@ export function commitStroke(
   if (!element) return;
   doc.transact(() => {
     doc.remove([pathId]);
-    doc.add(element);
+    doc.add({ ...element, ...brush });
   });
   doc.stopCapturing();
 }

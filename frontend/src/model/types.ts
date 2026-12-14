@@ -1,3 +1,4 @@
+import { technologyKinds } from './technology';
 import type { Point } from '../canvas/camera';
 
 /**
@@ -24,6 +25,7 @@ export const SHAPE_KINDS = [
   'database',
   'queue',
   'server',
+  ...technologyKinds,
   'cloud',
   'person',
   'browser',

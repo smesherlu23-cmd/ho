@@ -5,7 +5,7 @@ import { elementBounds, arrowPath, bendHandle } from '../model/geometry';
 import { isArrow } from '../model/types';
 import { screenToWorld, worldToScreen } from './camera';
 import { drawGrid } from './grid';
-import { type ImageLookup, type Theme, drawScene, polyline, rotateContext } from './scene';
+import { type ImageLookup, type Theme, drawScene, paint, polyline, rotateContext } from './scene';
 
 const HANDLE_PX = 8;
 const PEER_LABEL_FONT_SIZE = 12;
@@ -97,11 +97,15 @@ function drawSelection(ctx: CanvasRenderingContext2D, editor: Editor, theme: The
 /** Штрих, который рисуется прямо сейчас. */
 function drawStroke(ctx: CanvasRenderingContext2D, editor: Editor, theme: Theme): void {
   if (!editor.stroke) return;
-  ctx.strokeStyle = theme.ink;
-  ctx.lineWidth = 2;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = editor.brush.eraser ? '#ee555580' : paint(editor.brush.stroke, theme);
+  ctx.lineWidth = editor.brush.strokeWidth;
   ctx.beginPath();
-  polyline(ctx, editor.stroke);
+  polyline(ctx, editor.brushPoints(editor.stroke));
   ctx.stroke();
+  ctx.restore();
 }
 
 /** Выделения и курсоры других участников на той же странице, каждый своим цветом. */

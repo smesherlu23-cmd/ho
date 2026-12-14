@@ -1,6 +1,6 @@
 import { Inspector } from './Inspector';
 import { Fragment } from 'react';
-import type { Tool } from '../editor/Editor';
+import type { Brush, Tool } from '../editor/Editor';
 import type { ArrowStyle } from '../model/types';
 import { ArrowStyleControls } from './ArrowStyleControls';
 import { type IconName, ToolIcon } from './ToolIcon';
@@ -65,6 +65,8 @@ export function IconButton({
 export function Toolbar({
   tool,
   onChange,
+  brush,
+  onBrushChange,
   smartDrawing,
   onSmartDrawingChange,
   autoBind,
@@ -81,6 +83,8 @@ export function Toolbar({
 }: {
   tool: Tool;
   onChange: (tool: Tool) => void;
+  brush?: Brush;
+  onBrushChange?: (patch: Partial<Brush>) => void;
   smartDrawing: boolean;
   autoBind: boolean;
   onAutoBindChange: (enabled: boolean) => void;
@@ -162,7 +166,71 @@ export function Toolbar({
       {settings && (
         <Inspector title={settings} label="Настройки инструмента">
           <div className={styles.options}>
-            {tool === 'pen' && (
+            {tool === 'pen' && brush && onBrushChange && (
+              <>
+                <div className={styles.brush}>
+                  {[false, true].map((eraser) => (
+                    <button
+                      type="button"
+                      key={String(eraser)}
+                      aria-pressed={brush.eraser === eraser}
+                      onClick={() => onBrushChange({ eraser })}
+                    >
+                      {eraser ? 'Ластик' : 'Кисть'}
+                    </button>
+                  ))}
+                </div>
+                {brush.eraser ? (
+                  <small>Проведите по штрихам, чтобы удалить их целиком.</small>
+                ) : (
+                  <div className={styles.brush}>
+                    {['#43434a', '#1971c2', '#0ca678', '#f59f00', '#e03131', '#845ef7'].map(
+                      (stroke) => (
+                        <button
+                          key={stroke}
+                          type="button"
+                          aria-label={'Цвет ' + stroke}
+                          aria-pressed={brush.stroke === stroke}
+                          style={{ background: stroke }}
+                          onClick={() => onBrushChange({ stroke })}
+                        />
+                      ),
+                    )}
+                    <input
+                      aria-label="Цвет кисти"
+                      type="color"
+                      value={brush.stroke}
+                      onChange={(e) => onBrushChange({ stroke: e.target.value })}
+                    />
+                  </div>
+                )}
+                <label className={styles.switch}>
+                  Размер
+                  <input
+                    type="range"
+                    min="1"
+                    max="16"
+                    value={brush.strokeWidth}
+                    onChange={(e) => onBrushChange({ strokeWidth: e.target.valueAsNumber })}
+                  />
+                  {brush.strokeWidth} px
+                </label>
+                {!brush.eraser && (
+                  <label className={styles.switch}>
+                    Сглаживание
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={brush.smoothing}
+                      onChange={(e) => onBrushChange({ smoothing: e.target.valueAsNumber })}
+                    />
+                    {brush.smoothing}%
+                  </label>
+                )}
+              </>
+            )}
+            {tool === 'pen' && !brush?.eraser && (
               <label
                 className={styles.switch}
                 title="Набросок от руки превращается в ровную фигуру или стрелку"
@@ -176,7 +244,9 @@ export function Toolbar({
                 Умное рисование
               </label>
             )}
-            {(tool === 'arrow' || tool === 'line' || (tool === 'pen' && smartDrawing)) && (
+            {(tool === 'arrow' ||
+              tool === 'line' ||
+              (tool === 'pen' && !brush?.eraser && smartDrawing)) && (
               <label
                 className={styles.switch}
                 title="Привязывать концы к фигурам. Для свободного конца линии или стрелки удерживайте Alt"

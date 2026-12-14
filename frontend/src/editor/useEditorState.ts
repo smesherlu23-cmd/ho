@@ -6,6 +6,7 @@ function same(a: EditorState, b: EditorState): boolean {
     a.readOnly === b.readOnly &&
     a.pageId === b.pageId &&
     a.tool === b.tool &&
+    a.brush === b.brush &&
     a.smartDrawing === b.smartDrawing &&
     a.autoBind === b.autoBind &&
     a.startBinding === b.startBinding &&

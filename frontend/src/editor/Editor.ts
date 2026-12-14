@@ -43,6 +43,7 @@ import {
   normalizeBounds,
   resolveArrow,
   rotatePoint,
+  touchesStroke,
   toLocal,
   toWorld,
 } from '../model/geometry';
@@ -206,6 +207,7 @@ export interface EditorState {
   /** Открытая страница доски. */
   pageId: string;
   tool: Tool;
+  brush: Brush;
   smartDrawing: boolean;
   autoBind: boolean;
   rotation: number | null;
@@ -225,6 +227,12 @@ export interface EditorState {
  * Логика редактора без привязки к React и DOM: принимает события указателя и клавиатуры
  * в экранных координатах холста и меняет документ, камеру и выделение.
  */
+export interface Brush {
+  stroke: string;
+  strokeWidth: number;
+  smoothing: number;
+  eraser: boolean;
+}
 export class Editor {
   readonly doc: BoardDocument;
   /** Страница, которую видно и правят. Остальные страницы редактор не трогает. */
@@ -248,7 +256,25 @@ export class Editor {
   guides: Guide[] = [];
   spaceHeld = false;
   /** Умное рисование: каждый штрих превращается в ровную фигуру, если он на неё похож. */
-  smartDrawing = true;
+  smartDrawing = false;
+  brush: Brush = { stroke: DEFAULT_STROKE, strokeWidth: 3, smoothing: 50, eraser: false };
+  setBrush(patch: Partial<Brush>) {
+    this.brush = { ...this.brush, ...patch };
+    this.emit();
+  }
+  brushPoints(points: Point[]) {
+    if (points.length === 1 && points[0])
+      return [points[0], { x: points[0].x + 0.001, y: points[0].y }];
+    const k = this.brush.smoothing / 200;
+    if (!k || this.brush.eraser) return points;
+    return points.map((p, i) => {
+      const a = points[i - 1],
+        b = points[i + 1];
+      return a && b
+        ? { x: p.x + k * (a.x + b.x - 2 * p.x), y: p.y + k * (a.y + b.y - 2 * p.y) }
+        : p;
+    });
+  }
   autoBind = true;
   arrowStyle: ArrowStyle = DEFAULT_ARROW_STYLE;
   /**
@@ -338,6 +364,7 @@ export class Editor {
       readOnly: this.readOnly,
       pageId: this.pageId,
       tool: this.tool,
+      brush: this.brush,
       smartDrawing: this.smartDrawing,
       autoBind: this.autoBind,
       geometry,
@@ -1407,9 +1434,27 @@ export class Editor {
   private finishStroke(): void {
     const { stroke } = this;
     this.stroke = null;
-    if (!stroke || stroke.length < 2) return;
-    const result = this.smartDrawing ? recognize(stroke) : null;
-    commitStroke(this.doc, this.pageId, stroke, result, this.camera.zoom, this.autoBind);
+    if (!stroke?.length) return;
+    const { stroke: color, strokeWidth, eraser } = this.brush;
+    if (eraser) {
+      const gesture = this.brushPoints(stroke);
+      const ids = this.page
+        .list()
+        .filter((el) => el.kind === 'path' && !el.locked && touchesStroke(el, gesture, strokeWidth))
+        .map((el) => el.id);
+      if (ids.length) this.mutate(() => this.doc.remove(ids));
+      return;
+    }
+    const result = this.smartDrawing && stroke.length > 1 ? recognize(stroke) : null;
+    commitStroke(
+      this.doc,
+      this.pageId,
+      this.brushPoints(stroke),
+      result,
+      this.camera.zoom,
+      this.autoBind,
+      { stroke: color, strokeWidth },
+    );
   }
 
   private finishCreate(id: string, origin: Point): void {

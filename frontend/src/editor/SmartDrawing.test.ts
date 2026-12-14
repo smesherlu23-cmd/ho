@@ -102,3 +102,25 @@ describe('smart drawing', () => {
     expect(second.w).toBe(first.w);
   });
 });
+
+it('draws coloured dots and freehand strokes, erases across gaps and undoes one gesture', () => {
+  const e = new Editor();
+  e.setTool('pen');
+  e.setBrush({ stroke: '#1971c2', strokeWidth: 9 });
+  draw(e, [{ x: 20, y: 10 }]);
+  draw(e, [
+    { x: 0, y: 50 },
+    { x: 100, y: 50 },
+  ]);
+  expect(e.doc.list()).toMatchObject(
+    Array(2).fill({ kind: 'path', stroke: '#1971c2', strokeWidth: 9 }),
+  );
+  e.setBrush({ eraser: true });
+  draw(e, [
+    { x: 20, y: 0 },
+    { x: 20, y: 100 },
+  ]);
+  expect(e.doc.size).toBe(0);
+  e.undo();
+  expect(e.doc.size).toBe(2);
+});

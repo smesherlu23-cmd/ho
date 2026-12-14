@@ -7,14 +7,29 @@ describe('ShapePanel', () => {
   it('opens on the basic, flowchart and infrastructure sets', () => {
     render(<ShapePanel tool="select" onPick={vi.fn()} onClose={vi.fn()} />);
     const groups = screen.getAllByRole('region');
-    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+    expect(groups.slice(0, 3).map((group) => group.getAttribute('aria-label'))).toEqual([
       'Основные',
       'Блок-схема',
       'Инфраструктура и C4',
     ]);
-    for (const group of groups) expect(within(group).getAllByRole('button')).toHaveLength(8);
+    for (const group of groups.slice(0, 3))
+      expect(within(group).getAllByRole('button')).toHaveLength(8);
   });
 
+  it('finds infrastructure by alias and selects the technology', () => {
+    const pick = vi.fn();
+    render(<ShapePanel tool="select" onPick={pick} onClose={vi.fn()} />);
+    for (const [query, label, kind] of [
+      ['докер', 'Docker', 'tech_docker'],
+      ['k8s', 'Kubernetes', 'tech_kubernetes'],
+      ['редис', 'Redis', 'tech_redis'],
+      ['реббит', 'RabbitMQ', 'tech_rabbitmq'],
+    ] as const) {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } });
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      expect(pick).toHaveBeenLastCalledWith(kind, null);
+    }
+  });
   it('offers only the phone, browser and avatar as blocks', () => {
     const onPick = vi.fn();
     render(<ShapePanel tool="select" onPick={onPick} onClose={vi.fn()} />);

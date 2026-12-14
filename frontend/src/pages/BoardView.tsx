@@ -184,6 +184,8 @@ export function BoardView({
                 <Toolbar
                   tool={state.tool}
                   onChange={(tool) => editor.setTool(tool)}
+                  brush={state.brush}
+                  onBrushChange={(patch) => editor.setBrush(patch)}
                   smartDrawing={state.smartDrawing}
                   autoBind={state.autoBind}
                   onAutoBindChange={(enabled) => editor.setAutoBind(enabled)}
