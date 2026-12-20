@@ -29,7 +29,7 @@
   --bg-active: var(--gray-800);
   --border: var(--gray-200);
   --text: var(--gray-900);
-  --text-muted: var(--gray-500);
+  --text-muted: var(--gray-600);
   --text-on-active: var(--gray-0);
   --canvas-bg: var(--gray-50);
   --canvas-grid: var(--gray-300);

@@ -1,6 +1,6 @@
+import { clearUserBoardCache } from './clearUserBoardCache';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, onSignedOut, type User } from '../api';
-import { clearUserBoardCache } from '../collab/boardCache';
 import { storageKeys } from '../config';
 import { NotificationsContext } from '../notifications/context';
 import { NotificationStore } from '../notifications/store';

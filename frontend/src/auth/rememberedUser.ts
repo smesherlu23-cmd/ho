@@ -1,6 +1,6 @@
 import type { User } from '../api';
 import { storageKeys } from '../config';
-import { isRecord } from '../model/validate';
+import { isRecord } from '../model/record';
 
 /*
  * Последний вошедший пользователь. Cookie сессии недоступна из JavaScript, поэтому без сети

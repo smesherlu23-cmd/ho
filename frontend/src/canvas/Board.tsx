@@ -278,7 +278,23 @@ export function Board({
         releaseSpace();
         return;
       }
-      if (e.isComposing || notForBoard(e)) return;
+      if (e.isComposing || e.defaultPrevented || notForBoard(e)) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('button,a,[role="button"],[role="tab"]') &&
+        !e.ctrlKey &&
+        !e.metaKey
+      )
+        return;
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.key.length === 1 &&
+        e.target !== canvas &&
+        document.activeElement !== canvas
+      )
+        return;
+      if ((e.altKey && e.key !== 'Alt') || (e.repeat && e.key === 'Enter')) return;
       if (e.key === 'Alt') {
         flushMoves();
         editor.updateArrowEnd(e.altKey, e.shiftKey);
@@ -359,7 +375,13 @@ export function Board({
   return (
     <div className={styles.board}>
       <canvas ref={sceneRef} className={styles.layer} aria-hidden="true" />
-      <canvas ref={overlayRef} className={styles.layer} aria-label="Холст доски" />
+      <canvas
+        ref={overlayRef}
+        className={styles.layer}
+        tabIndex={0}
+        aria-label="Холст доски"
+        aria-description="Выберите инструмент и нажмите Enter для вставки в центре. Клавиши [ и ] выбирают объекты, с Shift дополняют выделение. Стрелки перемещают объект, Enter редактирует текст. Shift и Enter соединяют две фигуры. Tab переводит фокус к панелям."
+      />
     </div>
   );
 }

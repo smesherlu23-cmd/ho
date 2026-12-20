@@ -40,7 +40,9 @@ describe('Board', () => {
         <input aria-label="Поле" />
       </>,
     );
-    fireEvent.keyDown(window, { key: 'r', code: 'KeyR' });
+    const canvas = screen.getByLabelText('Холст доски');
+    canvas.focus();
+    fireEvent.keyDown(canvas, { key: 'r', code: 'KeyR' });
     expect(editor.tool).toBe('rectangle');
 
     fireEvent.keyDown(screen.getByLabelText('Поле'), { key: 'o', code: 'KeyO' });
@@ -52,9 +54,26 @@ describe('Board', () => {
     render(<Board editor={editor} />);
     fireEvent.keyDown(window, { key: 'r', code: 'KeyR', isComposing: true });
     expect(editor.tool).toBe('select');
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    fireEvent.keyDown(screen.getByLabelText('Холст доски'), { key: ' ', code: 'Space' });
     expect(editor.spaceHeld).toBe(true);
     fireEvent.blur(window);
+    expect(editor.spaceHeld).toBe(false);
+  });
+
+  it('leaves activation keys and single letters to focused controls', () => {
+    const editor = new Editor();
+    render(
+      <>
+        <Board editor={editor} />
+        <button type="button">Фигуры</button>
+      </>,
+    );
+    const button = screen.getByRole('button');
+    button.focus();
+    expect(fireEvent.keyDown(button, { key: ' ', code: 'Space' })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: 'Enter', code: 'Enter' })).toBe(true);
+    fireEvent.keyDown(button, { key: 'r', code: 'KeyR' });
+    expect(editor.tool).toBe('select');
     expect(editor.spaceHeld).toBe(false);
   });
 
@@ -253,6 +272,7 @@ describe('Board', () => {
     expect(fireEvent.copy(screen.getByLabelText('Поле'), { clipboardData })).toBe(true);
     const range = document.createRange();
     range.selectNodeContents(screen.getByText('Абзац'));
+    document.getSelection()?.removeAllRanges();
     document.getSelection()?.addRange(range);
     expect(fireEvent.copy(window, { clipboardData })).toBe(true);
     document.getSelection()?.removeAllRanges();

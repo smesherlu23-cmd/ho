@@ -60,14 +60,12 @@ describe('keyboard shortcuts', () => {
     expect(editor.keyDown({ key: 'Enter' })).toBe(false);
   });
 
-  it('zooms with Ctrl and the plus or minus key, and fits the view with Shift and a digit', () => {
+  it('leaves Ctrl zoom to the browser and fits the board with Shift and a digit', () => {
     const editor = editorWithRectangle();
     editor.setViewport({ width: 800, height: 600 });
-    expect(editor.keyDown({ key: '=', code: 'Equal', ctrl: true })).toBe(true);
-    expect(editor.camera.zoom).toBe(1.25);
-    editor.keyDown({ key: '-', code: 'Minus', ctrl: true });
-    editor.keyDown({ key: '-', code: 'Minus', ctrl: true });
-    expect(editor.camera.zoom).toBeCloseTo(0.8);
+    for (const key of ['=', '+', '-']) expect(editor.keyDown({ key, ctrl: true })).toBe(false);
+    expect(editor.camera.zoom).toBe(1);
+    editor.zoomBy(0.8);
     expect(editor.keyDown({ key: ')', code: 'Digit0', shift: true })).toBe(true);
     expect(editor.camera.zoom).toBeCloseTo(1);
 
@@ -78,5 +76,34 @@ describe('keyboard shortcuts', () => {
 
     editor.keyDown({ key: '@', code: 'Digit2', shift: true });
     expect(editor.camera.zoom).toBeGreaterThan(1);
+  });
+
+  it('places and links shapes from the keyboard, preserving undo and read-only access', () => {
+    const editor = new Editor();
+    editor.setViewport({ width: 800, height: 600 });
+    editor.setTool('rectangle');
+    editor.keyDown({ key: 'Enter' });
+    const first = defined(editor.singleSelected());
+    expect(first).toMatchObject({ x: 320, y: 260, w: 160, h: 80 });
+    editor.setGeometry({ x: 80, w: 110 });
+    editor.setTool('ellipse');
+    editor.keyDown({ key: 'Enter' });
+    const second = defined(editor.singleSelected());
+    editor.keyDown({ key: '[', code: 'BracketLeft' });
+    editor.keyDown({ key: '}', code: 'BracketRight', shift: true });
+    expect(editor.keyDown({ key: 'Enter', shift: true })).toBe(true);
+    expect(editor.singleSelected()).toMatchObject({
+      kind: 'arrow',
+      start: { shapeId: first.id },
+      end: { shapeId: second.id },
+    });
+    editor.undo();
+    expect(editor.doc.size).toBe(2);
+    editor.setReadOnly(true);
+    editor.select([first.id, second.id]);
+    expect(editor.keyDown({ key: 'Enter', shift: true })).toBe(false);
+    editor.setTool('rectangle');
+    editor.keyDown({ key: 'Enter' });
+    expect(editor.doc.size).toBe(2);
   });
 });

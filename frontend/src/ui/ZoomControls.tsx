@@ -23,7 +23,7 @@ export function ZoomControls({
   const percent = Math.round(zoom * 100);
   return (
     <div className={styles.controls} role="group" aria-label="Масштаб">
-      <button type="button" aria-label="Уменьшить" title="Уменьшить (Ctrl+−)" onClick={onZoomOut}>
+      <button type="button" aria-label="Уменьшить" title="Уменьшить" onClick={onZoomOut}>
         −
       </button>
       <button
@@ -35,7 +35,7 @@ export function ZoomControls({
       >
         {percent}%
       </button>
-      <button type="button" aria-label="Увеличить" title="Увеличить (Ctrl++)" onClick={onZoomIn}>
+      <button type="button" aria-label="Увеличить" title="Увеличить" onClick={onZoomIn}>
         +
       </button>
       <button

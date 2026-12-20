@@ -40,9 +40,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           setError(null);
         }}
       >
-        <span className={styles.avatar} aria-hidden="true">
-          {user.name.slice(0, 1).toUpperCase()}
-        </span>
+        <span
+          className={styles.avatar}
+          aria-hidden="true"
+          data-initial={user.name.slice(0, 1).toUpperCase()}
+        />
         <span className={styles.name}>{user.name}</span>
       </button>
       {open && (

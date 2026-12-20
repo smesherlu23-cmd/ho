@@ -6,6 +6,7 @@
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -42,20 +43,31 @@ class AddRequestId(logging.Filter):
         return True
 
 
-class SkipHealthChecks(logging.Filter):
-    """Убирает из журнала доступа успешные проверки здоровья.
+class SafeAccessLog(logging.Filter):
+    """Скрывает параметры URL и токены доступа, пропускает успешные проверки здоровья.
 
     Healthcheck Docker обращается к /api/health каждые 10 секунд, и без фильтра эти строки
     заслонили бы настоящие запросы. Неудачные проверки остаются в журнале.
     """
 
+    @staticmethod
+    def clean_path(path: str) -> str:
+        return re.sub(r"(/links/|^/s/)[^/]+", r"\1[redacted]", path.partition("?")[0])
+
     def filter(self, record: logging.LogRecord) -> bool:
+        # Соединения WebSocket uvicorn записывает в отдельный журнал.
+        if record.name == "uvicorn.error":
+            match record.args:
+                case (address, str(path), *rest) if "WebSocket %s" in str(record.msg):
+                    record.args = (address, self.clean_path(path), *rest)
+            return True
         # uvicorn пишет в журнал доступа: адрес, метод, путь, версию HTTP и код ответа.
         match record.args:
             case (_, _, "/api/health", _, 200):
                 return False
-            case _:
-                return True
+            case (address, method, str(path), version, status):
+                record.args = (address, method, self.clean_path(path), version, status)
+        return True
 
 
 def logging_config(level: LogLevel, fmt: LogFormat) -> dict[str, Any]:
@@ -71,7 +83,7 @@ def logging_config(level: LogLevel, fmt: LogFormat) -> dict[str, Any]:
         },
         "filters": {
             "add_request_id": {"()": AddRequestId},
-            "skip_health_checks": {"()": SkipHealthChecks},
+            "safe_access_log": {"()": SafeAccessLog},
         },
         "handlers": {
             "stderr": {
@@ -85,14 +97,19 @@ def logging_config(level: LogLevel, fmt: LogFormat) -> dict[str, Any]:
         "loggers": {
             # Логгеры uvicorn по умолчанию пишут сами; здесь они передают записи корневому.
             **{
-                name: {"handlers": [], "level": level.value, "propagate": True}
+                name: {
+                    "handlers": [],
+                    "level": level.value,
+                    "propagate": True,
+                    "filters": ["safe_access_log"] if name == "uvicorn.error" else [],
+                }
                 for name in ("uvicorn", "uvicorn.error")
             },
             "uvicorn.access": {
                 "handlers": [],
                 "level": level.value,
                 "propagate": True,
-                "filters": ["skip_health_checks"],
+                "filters": ["safe_access_log"],
             },
             **{name: {"level": LogLevel.WARNING.value} for name in _QUIET_LOGGERS},
         },

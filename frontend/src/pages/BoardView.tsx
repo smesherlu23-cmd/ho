@@ -52,6 +52,7 @@ export function BoardView({
   files,
   header,
   banner,
+  pendingAccess,
   overlay,
   aside,
 }: {
@@ -63,6 +64,7 @@ export function BoardView({
   header: ReactNode;
   /** Вместо панели инструментов, например пока видна версия доски. */
   banner?: ReactNode;
+  pendingAccess?: boolean;
   /** Поверх холста, под панелями управления. */
   overlay?: ReactNode;
   /** Справа от холста. Холст становится уже. */
@@ -70,6 +72,22 @@ export function BoardView({
 }) {
   const state = useEditorState(editor);
   const stage = useRef<HTMLDivElement>(null);
+  const focusCanvas = () =>
+    stage.current
+      ?.querySelector<HTMLCanvasElement>('canvas[tabindex]')
+      ?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (
+      !state.editingId &&
+      document.activeElement === document.body &&
+      !document.querySelector('dialog[open]')
+    )
+      focusCanvas();
+  }, [editor, state.editingId]);
+  const pickTool = (...args: Parameters<Editor['setTool']>) => {
+    editor.setTool(...args);
+    focusCanvas();
+  };
   const sizeKey = storageKeys.textSize(userId);
   const [textSize, setTextSize] = useState(() => {
     const saved = Number(localStorage.getItem(sizeKey));
@@ -129,6 +147,38 @@ export function BoardView({
       <main className={styles.main}>
         <div
           ref={stage}
+          onKeyDown={(e) => {
+            if (
+              e.key !== 'Escape' ||
+              e.defaultPrevented ||
+              (!shapesOpen && !layersOpen) ||
+              !(e.target instanceof Element) ||
+              !e.target.closest(
+                '[data-library-toggle],aside[aria-label="Фигуры"],aside[aria-label="Слои"]',
+              ) ||
+              e.target.matches(
+                'input:not([type=search]),input[type=search]:not(:placeholder-shown)',
+              )
+            )
+              return;
+            e.preventDefault();
+            setShapesOpen(false);
+            setLayersOpen(false);
+            stage.current
+              ?.querySelector<HTMLButtonElement>('[data-library-toggle][aria-pressed=true]')
+              ?.focus();
+          }}
+          onBlur={(e) => {
+            if (e.relatedTarget || !e.target.matches('input,textarea,[contenteditable=true]'))
+              return;
+            queueMicrotask(() => {
+              if (
+                document.activeElement === document.body &&
+                !document.querySelector('dialog[open]')
+              )
+                focusCanvas();
+            });
+          }}
           className={styles.stage}
           data-map={minimap}
           data-focus={toolsHidden}
@@ -154,6 +204,11 @@ export function BoardView({
             onInsertFiles={state.readOnly ? undefined : (chosen, at) => void insert(chosen, at)}
             onContextMenu={setMenuAt}
           />
+          <span className={styles.selectionStatus} aria-live="polite" aria-atomic="true">
+            {state.selection.size > 0 && selectionTitle(editor)}
+            {state.selection.size === 1 &&
+              ' ' + (editor.singleSelected()?.text.slice(0, 120) ?? '')}
+          </span>
           {overlay}
           {leader && (
             <div
@@ -165,48 +220,56 @@ export function BoardView({
           {state.editingId && (
             <TextEditor key={state.editingId} editor={editor} id={state.editingId} />
           )}
-          <div className={banner || state.readOnly ? styles.banner : styles.toolbar} data-chrome="">
-            {banner ??
-              (state.readOnly ? (
-                <div className={styles.viewerBar}>
-                  <IconButton
-                    icon={COMMENT_TOOL.id}
-                    label={COMMENT_TOOL.label}
-                    shortcut={COMMENT_TOOL.key}
-                    pressed={state.tool === COMMENT_TOOL.id}
-                    onClick={() => editor.setTool('comment')}
-                  />
-                  <p className={styles.readOnly} role="status">
-                    Только просмотр
-                  </p>
-                </div>
-              ) : (
-                <Toolbar
-                  tool={state.tool}
-                  onChange={(tool) => editor.setTool(tool)}
-                  brush={state.brush}
-                  onBrushChange={(patch) => editor.setBrush(patch)}
-                  smartDrawing={state.smartDrawing}
-                  autoBind={state.autoBind}
-                  onAutoBindChange={(enabled) => editor.setAutoBind(enabled)}
-                  onSmartDrawingChange={(enabled) => editor.setSmartDrawing(enabled)}
-                  arrowStyle={state.arrowStyle}
-                  onArrowStyleChange={(patch) => editor.setArrowStyle(patch)}
-                  shapesOpen={shapesOpen}
-                  onShapesToggle={() => {
-                    setLayersOpen(false);
-                    setShapesOpen(!shapesOpen);
-                  }}
-                  layersOpen={layersOpen}
-                  onLayersToggle={() => {
-                    setShapesOpen(false);
-                    setLayersOpen(!layersOpen);
-                  }}
-                  onInsertFile={() => picker.current?.click()}
-                  onUndo={() => editor.undo()}
-                  onRedo={() => editor.redo()}
-                />
-              ))}
+          <div className={styles.toolbar} data-chrome="">
+            {banner || state.readOnly ? (
+              <div className={styles.banner}>
+                {banner ??
+                  (pendingAccess ? (
+                    <p className={styles.viewerBar} role="status">
+                      Проверяем права…
+                    </p>
+                  ) : (
+                    <div className={styles.viewerBar}>
+                      <IconButton
+                        icon={COMMENT_TOOL.id}
+                        label={COMMENT_TOOL.label}
+                        shortcut={COMMENT_TOOL.key}
+                        pressed={state.tool === COMMENT_TOOL.id}
+                        onClick={() => pickTool('comment')}
+                      />
+                      <p className={styles.readOnly} role="status">
+                        Только просмотр
+                      </p>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <Toolbar
+                tool={state.tool}
+                onChange={pickTool}
+                brush={state.brush}
+                onBrushChange={(patch) => editor.setBrush(patch)}
+                smartDrawing={state.smartDrawing}
+                autoBind={state.autoBind}
+                onAutoBindChange={(enabled) => editor.setAutoBind(enabled)}
+                onSmartDrawingChange={(enabled) => editor.setSmartDrawing(enabled)}
+                arrowStyle={state.arrowStyle}
+                onArrowStyleChange={(patch) => editor.setArrowStyle(patch)}
+                shapesOpen={shapesOpen}
+                onShapesToggle={() => {
+                  setLayersOpen(false);
+                  setShapesOpen(!shapesOpen);
+                }}
+                layersOpen={layersOpen}
+                onLayersToggle={() => {
+                  setShapesOpen(false);
+                  setLayersOpen(!layersOpen);
+                }}
+                onInsertFile={() => picker.current?.click()}
+                onUndo={() => editor.undo()}
+                onRedo={() => editor.redo()}
+              />
+            )}
           </div>
           <input
             ref={picker}
@@ -256,7 +319,7 @@ export function BoardView({
             <ShapePanel
               tool={state.tool}
               onPick={(tool, preset) => {
-                editor.setTool(tool, preset);
+                pickTool(tool, preset);
                 if (compactWorkspace()) setShapesOpen(false);
               }}
               onClose={() => setShapesOpen(false)}

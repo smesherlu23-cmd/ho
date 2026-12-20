@@ -49,7 +49,7 @@ import {
 } from '../model/geometry';
 import { type Cell, cellAt, columnsOf, dataRows, toggleCheckAt } from '../model/uiRows';
 import { newId } from '../model/ids';
-import { bindTargetAt, elementAt, hasText } from '../model/queries';
+import { bindTargetAt, elementAt, hasText, isConnectable } from '../model/queries';
 import { type ToolKind, shapeSpec } from '../model/shapes';
 import {
   textStyleOf,
@@ -1904,6 +1904,73 @@ export class Editor {
   keyDown(input: KeyInput): boolean {
     if (this.editingId) return false;
     return handleShortcut(this, input);
+  }
+
+  /** Как одиночный щелчок в центре видимой области, включая пресеты и историю. */
+  placeTool(): boolean {
+    if (this.interaction.type !== 'none' || this.spaceHeld || this.editingId) return false;
+    if (this.tool === 'select') return !this.readOnly && this.editSelectedText();
+    if (this.tool === 'pen' || (this.readOnly && this.tool !== 'comment')) return false;
+    const x = this.viewport.width / 2;
+    const y = this.viewport.height / 2;
+    if (this.tool === 'arrow' || this.tool === 'line') {
+      this.pointerDown({ x: x - 60, y }, { alt: true });
+      this.pointerMove({ x: x + 60, y }, { alt: true });
+    } else this.pointerDown({ x, y });
+    this.pointerUp();
+    return true;
+  }
+
+  /** Обход по слоям не захватывает Tab, которым уходят с холста. */
+  cycleLayer(direction: 1 | -1, extend: boolean): boolean {
+    if (this.interaction.type !== 'none') return false;
+    const items = this.page.list().filter((el) => !el.locked);
+    const current = [...this.selection].at(-1);
+    const index = items.findIndex((el) => el.id === current);
+    const next =
+      items[
+        index < 0
+          ? direction === 1
+            ? 0
+            : items.length - 1
+          : (index + direction + items.length) % items.length
+      ];
+    if (!next) return false;
+    if (this.tool !== 'select') this.setTool('select');
+    this.selectLayer(next.id, true, extend);
+    return true;
+  }
+
+  /** Направление стрелки совпадает с порядком выбора двух фигур. */
+  connectSelection(): boolean {
+    if (this.readOnly || this.interaction.type !== 'none' || this.selection.size !== 2)
+      return false;
+    const [a, b] = Array.from(this.selection, this.lookup);
+    if (
+      !a ||
+      !b ||
+      !isConnectable(a) ||
+      !isConnectable(b) ||
+      !this.eligible(a.id) ||
+      !this.eligible(b.id)
+    )
+      return false;
+    const id = newId();
+    this.mutate(() =>
+      this.doc.add({
+        id,
+        kind: 'arrow',
+        page: this.pageId,
+        text: '',
+        stroke: DEFAULT_STROKE,
+        z: this.doc.nextZ(),
+        ...this.arrowStyle,
+        start: bindEnd(a, center(a)),
+        end: bindEnd(b, center(b)),
+      }),
+    );
+    this.select([id]);
+    return true;
   }
 
   /** Начинает редактирование текста единственной выделенной фигуры, если у неё есть текст. */

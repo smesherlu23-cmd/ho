@@ -3,7 +3,7 @@ import logging
 import sys
 
 from app.core.config import LogFormat, LogLevel
-from app.core.logging import JsonFormatter, SkipHealthChecks, logging_config
+from app.core.logging import JsonFormatter, SafeAccessLog, logging_config
 
 
 def test_json_records_are_single_line_with_exception() -> None:
@@ -42,7 +42,34 @@ def access_record(path: str, status: int) -> logging.LogRecord:
 
 
 def test_only_successful_health_checks_are_dropped_from_the_access_log() -> None:
-    skip = SkipHealthChecks()
+    skip = SafeAccessLog()
     assert not skip.filter(access_record("/api/health", 200))
     assert skip.filter(access_record("/api/health", 503))
     assert skip.filter(access_record("/api/boards", 200))
+
+
+def test_access_log_removes_invitation_tokens_and_query_strings() -> None:
+    for path in ("/api/links/example/join", "/api/boards/id/links/example", "/s/example"):
+        record = access_record(path + "?private=hidden", 200)
+        assert SafeAccessLog().filter(record)
+        assert record.args == (
+            "172.18.0.5:0",
+            "GET",
+            path.replace("example", "[redacted]"),
+            "1.1",
+            200,
+        )
+
+
+def test_websocket_log_drops_query() -> None:
+    record = logging.LogRecord(
+        "uvicorn.error",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "WebSocket %s" [accepted]',
+        ("local", "/ws/boards/board?user_id=example"),
+        None,
+    )
+    assert SafeAccessLog().filter(record)
+    assert record.getMessage() == 'local - "WebSocket /ws/boards/board" [accepted]'

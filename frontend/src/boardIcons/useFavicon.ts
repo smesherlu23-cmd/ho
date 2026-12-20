@@ -12,13 +12,18 @@ export function useFavicon(look: IconLook | null): void {
 
   useEffect(() => {
     if (photo === null && drawn === null) return;
+    const fallback = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const link = document.createElement('link');
+    const show = () => {
+      if (fallback) fallback.replaceWith(link);
+      else document.head.append(link);
+    };
     link.rel = 'icon';
     const loading = new AbortController();
     let copy: string | null = null;
     if (drawn !== null) {
       link.href = drawn;
-      document.head.append(link);
+      show();
     } else if (photo !== null) {
       fetch(photo, { signal: loading.signal })
         .then((response) => (response.ok ? response.blob() : null))
@@ -26,7 +31,7 @@ export function useFavicon(look: IconLook | null): void {
           if (!blob || loading.signal.aborted) return;
           copy = URL.createObjectURL(blob);
           link.href = copy;
-          document.head.append(link);
+          show();
         })
         .catch(() => {
           // Фото не загрузилось: вкладка остаётся со значком браузера.
@@ -34,7 +39,8 @@ export function useFavicon(look: IconLook | null): void {
     }
     return () => {
       loading.abort();
-      link.remove();
+      if (fallback) link.replaceWith(fallback);
+      else link.remove();
       if (copy !== null) URL.revokeObjectURL(copy);
     };
   }, [photo, drawn]);

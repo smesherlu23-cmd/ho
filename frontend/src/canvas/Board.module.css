@@ -12,3 +12,8 @@
   height: 100%;
   touch-action: none;
 }
+
+.layer:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}

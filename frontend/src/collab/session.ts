@@ -1,3 +1,4 @@
+import { boardTiming } from './timing';
 import { IndexeddbPersistence, clearDocument } from 'y-indexeddb';
 import { Awareness } from 'y-protocols/awareness';
 import { WebsocketProvider } from 'y-websocket';
@@ -91,6 +92,9 @@ export class BoardSession {
    * и синхронизацию с сервером. Возвращает функцию отключения.
    */
   start(): () => void {
+    const started = performance.now();
+    let firstSync = true;
+    let interrupted: number | undefined;
     this.setStatus('connecting');
     const cacheKey = storageKeys.boardDocument(this.userId, this.boardId);
     const awareness = new Awareness(this.doc);
@@ -142,6 +146,7 @@ export class BoardSession {
     };
     this.retryConnection = retry;
     provider.on('connection-close', (event) => {
+      if (!firstSync) interrupted ??= performance.now();
       clearHandshake();
       if (!active()) return;
       // Даже у сокета, который не успел открыться, бывает close без status.
@@ -177,6 +182,10 @@ export class BoardSession {
     provider.on('sync', (synced: boolean) => {
       if (!synced || !active()) return;
       clearHandshake();
+      if (firstSync) boardTiming('sync', started);
+      else if (interrupted !== undefined) boardTiming('reconnect', interrupted);
+      firstSync = false;
+      interrupted = undefined;
       this.setStatus('connected');
       reveal();
       this.comments.refresh();

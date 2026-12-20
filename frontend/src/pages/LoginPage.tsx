@@ -37,7 +37,7 @@ export function LoginPage({
   };
 
   return (
-    <div className={styles.screen}>
+    <main className={styles.screen}>
       <div className={styles.corner}>
         <ThemeToggle />
       </div>
@@ -82,6 +82,6 @@ export function LoginPage({
         </button>
         <p className={styles.hint}>Учётные записи выдаёт администратор.</p>
       </form>
-    </div>
+    </main>
   );
 }

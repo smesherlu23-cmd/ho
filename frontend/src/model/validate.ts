@@ -1,3 +1,4 @@
+import { isRecord } from './record';
 import {
   ARROW_HEADS,
   type ArrowEnd,
@@ -32,8 +33,7 @@ import {
 
 type Fields = Record<string, unknown>;
 
-export const isRecord = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+export { isRecord };
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 const isString = (value: unknown): value is string => typeof value === 'string';

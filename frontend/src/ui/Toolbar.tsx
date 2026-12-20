@@ -111,6 +111,7 @@ export function Toolbar({
         <button
           type="button"
           className={styles.named}
+          data-library-toggle=""
           aria-pressed={shapesOpen}
           title="Фигуры и макеты UI/UX"
           onClick={onShapesToggle}
@@ -122,6 +123,7 @@ export function Toolbar({
           <button
             type="button"
             className={styles.named}
+            data-library-toggle=""
             aria-pressed={layersOpen}
             title="Слои"
             onClick={onLayersToggle}

@@ -1,4 +1,3 @@
-import { ZOOM_STEP } from '../canvas/camera';
 import type { Editor, Tool } from './Editor';
 
 export interface KeyInput {
@@ -39,10 +38,6 @@ const CTRL_COMMANDS: Partial<Record<string, (editor: Editor, shift: boolean) => 
   a: (editor) => editor.selectAll(),
   d: (editor) => editor.duplicateSelection(),
   g: (editor, shift) => (shift ? editor.ungroupSelection() : editor.groupSelection()),
-  // Масштаб доски вместо масштаба страницы браузера.
-  '=': (editor) => editor.zoomBy(ZOOM_STEP),
-  '+': (editor) => editor.zoomBy(ZOOM_STEP),
-  '-': (editor) => editor.zoomBy(1 / ZOOM_STEP),
 };
 
 /** Масштаб с Shift, по физической клавише цифры: Shift+1 в разных раскладках даёт разные знаки. */
@@ -72,6 +67,8 @@ export function handleShortcut(editor: Editor, input: KeyInput): boolean {
     zoom(editor);
     return true;
   }
+  if (input.code === 'BracketLeft' || input.code === 'BracketRight')
+    return editor.cycleLayer(input.code === 'BracketRight' ? 1 : -1, !!input.shift);
   const step = input.shift ? 10 : 1;
   switch (input.key.toLowerCase()) {
     case 'arrowup':
@@ -91,7 +88,7 @@ export function handleShortcut(editor: Editor, input: KeyInput): boolean {
       editor.setTool('select');
       return true;
     case 'enter':
-      return editor.editSelectedText();
+      return input.shift ? editor.connectSelection() : editor.placeTool();
   }
   const tool = input.code ? TOOL_KEYS[input.code] : undefined;
   if (tool) editor.setTool(tool);

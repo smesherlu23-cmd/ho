@@ -32,6 +32,10 @@
   font-weight: 600;
 }
 
+.avatar::before {
+  content: attr(data-initial);
+}
+
 .name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -116,4 +120,13 @@
 .trigger[data-compact='true'] .avatar {
   width: 30px;
   height: 30px;
+}
+
+@media (max-width: 540px) {
+  .trigger {
+    padding: 2px;
+  }
+  .trigger .name {
+    display: none;
+  }
 }

@@ -138,7 +138,8 @@ describe('BoardPage', () => {
   it('stays read-only while the access is unknown', () => {
     stubServer(() => Response.json(board('edit')));
     render(withAuth(<BoardPage boardId="b1" />, asMember));
-    expect(screen.getByText('Только просмотр')).toBeTruthy();
+    expect(screen.getByText('Проверяем права…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Прямоугольник' })).toBeNull();
   });
 
   it('lets the owner open the sharing dialog', async () => {

@@ -19,8 +19,12 @@ map $uri $cache_control {
 # $binary_remote_addr — уже настоящий адрес пользователя (см. set_real_ip_from ниже).
 limit_req_zone $binary_remote_addr zone=login:1m rate=10r/m;
 
+# В URI и Referer могут быть ссылки-приглашения. Для корреляции используем id запроса.
+log_format whatever_access '$request_id $request_method $status $body_bytes_sent $request_time';
+
 server {
     listen 8080;
+    access_log /var/log/nginx/access.log whatever_access;
     root /usr/share/nginx/html;
     server_tokens off;
     client_max_body_size 1m;
@@ -35,7 +39,7 @@ server {
     add_header Cache-Control $cache_control always;
     add_header X-Content-Type-Options "nosniff" always;
     # Ссылки доступа (/s/<токен>) не должны уходить на чужие сайты в заголовке Referer.
-    add_header Referrer-Policy "same-origin" always;
+    add_header Referrer-Policy "no-referrer" always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
@@ -110,8 +114,25 @@ server {
     }
 
     # Несуществующий файл сборки — это 404, а не index.html с вечным кэшем.
+    location = /robots.txt {
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location = /favicon.ico {
+        rewrite ^ /favicon.svg last;
+    }
+
+    location = /favicon.svg {
+        try_files $uri =404;
+    }
+
     location /assets/ {
         try_files $uri =404;
+    }
+
+    location /b/ {
+        try_files $uri /board.html;
     }
 
     location / {

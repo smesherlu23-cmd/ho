@@ -649,3 +649,60 @@ test('empty text keeps focus across formatting and remembers the chosen size aft
   await expect(input).toBeHidden();
   await expect.poll(() => serverElements(page, board)).toBe(1);
 });
+
+test('keyboard placement, native buttons, focus and persisted connections', async ({ browser }) => {
+  const page = await openAs(browser, 'alice');
+  const id = await newBoard(page, 'Клавиатура');
+  await openBoard(page, id);
+  const library = page.getByRole('button', { name: 'Фигуры', exact: true });
+  await library.focus();
+  await page.keyboard.press('KeyR');
+  const rectangle = page.getByRole('button', { name: 'Прямоугольник', exact: true });
+  await expect(rectangle).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Space');
+  await expect(library).toHaveAttribute('aria-pressed', 'true');
+  await library.press('Space');
+  await expect(library).toHaveAttribute('aria-pressed', 'false');
+  await rectangle.press('Enter');
+  const canvas = page.getByLabel('Холст доски');
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('KeyO');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('BracketLeft');
+  await page.keyboard.press('Shift+BracketRight');
+  await page.keyboard.press('Shift+Enter');
+  await expect
+    .poll(async () => (await serverContent(page, id)).find((el) => el.kind === 'arrow'))
+    .toMatchObject({
+      start: { shapeId: expect.any(String) },
+      end: { shapeId: expect.any(String) },
+    });
+  await page.keyboard.press('Tab');
+  await expect(canvas).not.toBeFocused();
+  const timing = await page.evaluate(() =>
+    performance.getEntriesByType('measure').map((m) => m.name),
+  );
+  expect(timing).toContain('whatever:board:sync');
+  expect(timing).toContain('whatever:board:ready');
+});
+
+test('all four admin tabs and board controls fit a narrow screen', async ({ page }) => {
+  const login = process.env.E2E_ADMIN_LOGIN;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  await page.request.post('/api/auth/login', {
+    headers: { Origin: new URL(process.env.E2E_URL ?? 'http://localhost:8080').origin },
+    data: { login, password },
+  });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Все доски' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(page.getByRole('button', { name: 'Создать доску', exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  }
+});

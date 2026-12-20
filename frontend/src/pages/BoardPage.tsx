@@ -1,3 +1,13 @@
+import { boardTiming } from '../collab/timing';
+import '@fontsource-variable/inter/wght-italic.css';
+import '@fontsource-variable/roboto/wght.css';
+import '@fontsource-variable/roboto/wght-italic.css';
+import '@fontsource-variable/open-sans/wght.css';
+import '@fontsource-variable/open-sans/wght-italic.css';
+import '@fontsource/tinos/400.css';
+import '@fontsource/tinos/400-italic.css';
+import '@fontsource/tinos/700.css';
+import '@fontsource/tinos/700-italic.css';
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { type Access, ApiError, api, type BoardInfo, canEdit, canManage } from '../api';
 import { useAuth } from '../auth/context';
@@ -58,6 +68,8 @@ export function BoardPage({
   threadId?: string | null;
 }) {
   const { user } = useAuth();
+  const [openedAt] = useState(() => performance.now());
+  const ready = useRef(false);
   const [session] = useState(() => {
     const created = new BoardSession(boardId, user.id, user.name);
     // Пока права неизвестны, доска открыта для просмотра (или с запомненными правами) с первого
@@ -99,6 +111,14 @@ export function BoardPage({
 
   // Пока права неизвестны (без сети и без запомненных прав), доска открывается для просмотра.
   const editable = canEditWith(board.access);
+  useEffect(() => {
+    if (ready.current || status !== 'connected' || !board.info) return;
+    const frame = requestAnimationFrame(() => {
+      boardTiming('ready', openedAt);
+      ready.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [status, board.info, openedAt]);
   const manages = board.access !== null && canManage(board.access);
   useEffect(() => {
     session.editor.setReadOnly(!editable);
@@ -128,6 +148,7 @@ export function BoardPage({
     <>
       <BoardView
         editor={shown}
+        pendingAccess={board.access === null && status !== 'disconnected' && !board.failed}
         userId={user.id}
         presence={preview ? undefined : session.presence}
         follow={preview ? undefined : session.follow}
@@ -425,6 +446,7 @@ function useDiscussion(
 
 interface BoardInfoState {
   info: BoardInfo | null;
+  failed: boolean;
   /** Права с сервера, а без связи — запомненные с прошлого раза. */
   access: Access | null;
   update: (info: BoardInfo) => void;
@@ -440,6 +462,7 @@ function useBoardInfo(
   online: boolean,
   session: BoardSession,
 ): BoardInfoState {
+  const [failed, setFailed] = useState(false);
   const [info, setInfo] = useState<BoardInfo | null>(null);
   const [access, setAccess] = useState(() => rememberedAccess(userId, boardId));
 
@@ -449,12 +472,14 @@ function useBoardInfo(
     api.getBoard(boardId).then(
       (board) => {
         if (cancelled) return;
+        setFailed(false);
         setInfo(board);
         setAccess(board.access);
         rememberAccess(userId, boardId, board.access);
       },
       (error: unknown) => {
         if (cancelled) return;
+        setFailed(true);
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
           session.invalidateAccess(error.status === 403 ? 'forbidden' : 'not-found');
         }
@@ -466,7 +491,7 @@ function useBoardInfo(
     };
   }, [boardId, userId, online, session]);
 
-  return { info, access, update: setInfo };
+  return { info, failed, access, update: setInfo };
 }
 
 /**

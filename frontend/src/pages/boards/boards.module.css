@@ -1,5 +1,6 @@
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 24px;
   border-bottom: 1px solid var(--border);
@@ -112,4 +113,25 @@
   border-bottom: 0;
   border-radius: 2px 2px 0 0;
   content: '';
+}
+
+@media (max-width: 540px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .tab {
+    padding: 10px 6px;
+  }
+  .actions,
+  .nameForm {
+    flex-wrap: wrap;
+  }
+  .nameForm {
+    flex-basis: 100%;
+  }
+  .nameForm input {
+    flex-basis: 100%;
+  }
 }

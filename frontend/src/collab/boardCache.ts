@@ -1,7 +1,6 @@
 import * as Y from 'yjs';
 import type { Editor } from '../editor/Editor';
 import { toBase64 } from '../model/base64';
-import { clearDocument } from 'y-indexeddb';
 import type { Access } from '../api';
 import { storageKeys } from '../config';
 
@@ -25,29 +24,6 @@ export function forgetAccess(userId: string, boardId: string): void {
 export function rememberedAccess(userId: string, boardId: string): Access | null {
   const saved = localStorage.getItem(storageKeys.boardAccess(userId, boardId));
   return LEVELS.find((level) => level === saved) ?? null;
-}
-
-/** Удаляет локальные копии пользователя при явном выходе. Палитра и тема сохраняются. */
-export async function clearUserBoardCache(userId: string): Promise<void> {
-  const accessPrefix = storageKeys.boardAccessPrefix(userId);
-  const documentPrefix = storageKeys.boardDocumentPrefix(userId);
-  for (const key of Object.keys(sessionStorage)) {
-    if (key.startsWith(documentPrefix)) sessionStorage.removeItem(key);
-  }
-  const names = new Set<string>();
-  for (const key of Object.keys(localStorage)) {
-    if (!key.startsWith(accessPrefix)) continue;
-    names.add(storageKeys.boardDocument(userId, key.slice(accessPrefix.length)));
-    localStorage.removeItem(key);
-  }
-  if (typeof indexedDB === 'undefined') return;
-  // В браузерах без перечисления баз используем сохранённые права как список досок.
-  const catalog: Partial<Pick<IDBFactory, 'databases'>> = indexedDB;
-  const databases = (await catalog.databases?.().catch(() => [])) ?? [];
-  for (const { name } of databases) {
-    if (name?.startsWith(documentPrefix)) names.add(name);
-  }
-  await Promise.all([...names].map(clearDocument));
 }
 
 /**
